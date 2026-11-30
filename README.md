@@ -122,3 +122,11 @@ A hálózat az OSM vonalrelációiból (`vasut-vonalak.geojson`) készül: a pá
 ## Havi riport (8. fül)
 
 Választható járatok (vonatnév vagy vonatszám, több is; alapból minden helyjegyes vonat) és hónapok (egy vagy több; gyorsgombok: utolsó teljes hónap, utolsó 3 hónap, az év eddig, előző év). KPI-kártyák: foglaltság és változása, kapacitás és változása, kihasználtság és változása (előző év azonos hónapjai), menetrendszerűség (utasszámmal súlyozva, változás az előző hónaphoz %p-ban), 1. osztály, 2. osztály, prémium és kerékpárhely kihasználtsága, bisztró bevétel (bevétel nélkül közlekedett vonatok számával) és változása az előző hónaphoz (több hónapnál az egy hónappal korábbi időszakhoz). A foglaltság és a kapacitás a fejléc kapacitás-kapcsolóját követi. Exportálható (PowerPoint, PNG, Excel).
+
+## Vonatnév-elemzés: több vonatnév, PDF (6. fül)
+
+Több vonatnév is kiválasztható (a mezőbe írva hozzáadódik, a × eltávolítja, Shift+Enter cseréli); ilyenkor egyetlen összevont elemzés készül (foglalás, kihasználtság, vonatonkénti bontás, menetrendszerűség utasszámmal súlyozva, bisztró, kerékpár, összeállítási eltérések; balatoni vonatnévnél vonatnevenként a szezonfejezet). „⬇ PDF”: közvetlenül letölthető A4-es PDF (beágyazott jsPDF + Roboto, offline), grafikonokkal.
+
+## Havi riport: vonatnév-elemzések egy PDF-ben (8. fül)
+
+A KPI-kártyák alatt megadható, milyen vonatnév-elemzések kerüljenek a riportba és milyen sorrendben (↑/↓, ×; több vonatnév egy elemzésbe: „TOKAJ + HERNÁD”; „A kiválasztott járatok vonatnevei” gomb a járatválasztóból veszi át). Az elemzések a havi riport hónapjaira készülnek (összevetés: előző év azonos hónapjai), alapból csak szöveggel, kérésre grafikonokkal. „⬇ PDF”: a KPI-kártyák (kikapcsolható) és az elemzések egy fájlban, mindegyik új oldalon. A lista az adott böngészőben megmarad.
