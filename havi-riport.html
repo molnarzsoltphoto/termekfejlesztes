@@ -1585,6 +1585,8 @@
     .hr-an-no { font-weight: 700; color: var(--text-muted); width: 24px; }
     .hr-an-name { flex: 1; font-weight: 700; color: var(--navy); }
     .hr-an-items .btn { min-height: 28px; padding: 2px 10px; }
+    .hr-an-sel { width: 16px; height: 16px; cursor: pointer; accent-color: var(--navy); }
+    .hr-an-merge { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
     .hr-an-doc { max-width: 980px; margin: 16px auto 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 28px 36px 24px; }
     #an-ctl .hr-items { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
@@ -12737,11 +12739,13 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         '<label class="hr-an-opt"><input type="checkbox" id="hr-an-kpi"' + (S.kpi ? ' checked' : '') + '> KPI-kártyák a PDF elején</label>' +
         '<button id="hr-an-pdf" class="btn btn-primary" type="button"' + (S.list.length || S.kpi ? '' : ' disabled') + '>⬇ PDF</button></div>';
       h += S.list.length ? '<ol class="hr-an-items">' + S.list.map(function (e, i) {
-        return '<li><span class="hr-an-no">' + (i + 1) + '.</span><span class="hr-an-name">' + e.names.map(escHtml).join(' + ') + '</span>' +
+        return '<li><input type="checkbox" class="hr-an-sel" data-i="' + i + '" aria-label="Kijelölés összevonáshoz"><span class="hr-an-no">' + (i + 1) + '.</span><span class="hr-an-name">' + e.names.map(escHtml).join(' + ') + '</span>' +
+          (e.names.length > 1 ? '<button type="button" class="btn btn-outline hr-an-split" data-i="' + i + '" title="Külön elemzés minden vonatnévhez">Szétbontás</button>' : '') +
           '<button type="button" class="btn btn-outline hr-an-mv" data-i="' + i + '" data-d="-1"' + (i ? '' : ' disabled') + ' aria-label="Feljebb">↑</button>' +
           '<button type="button" class="btn btn-outline hr-an-mv" data-i="' + i + '" data-d="1"' + (i < S.list.length - 1 ? '' : ' disabled') + ' aria-label="Lejjebb">↓</button>' +
           '<button type="button" class="btn btn-outline hr-an-del" data-i="' + i + '" aria-label="Törlés">×</button></li>';
-      }).join('') + '</ol>' : '<div class="fc-small" style="margin-top:8px;">Még nincs elemzés a listában.</div>';
+      }).join('') + '</ol>' + (S.list.length > 1 ? '<div class="hr-an-merge"><button id="hr-an-merge" class="btn btn-outline" type="button" disabled>Kijelöltek összevonása</button><span class="fc-small">Pipáld ki azokat a sorokat, amelyeket egy elemzésbe szeretnél tenni; az összevont elem az első kijelölt helyére kerül.</span></div>' : '')
+        : '<div class="fc-small" style="margin-top:8px;">Még nincs elemzés a listában.</div>';
       h += '</div><div id="hr-an-docs"></div>';
       host.innerHTML = h;
       var docs = document.getElementById('hr-an-docs'), spec = hrAnSpec(H.months);
@@ -12787,6 +12791,23 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           var i = parseInt(b.dataset.i, 10), j = i + parseInt(b.dataset.d, 10);
           if (j < 0 || j >= S.list.length) return;
           var t = S.list[i]; S.list[i] = S.list[j]; S.list[j] = t; hrAnSave(); renderHrAn();
+        });
+      });
+      var sels = document.querySelectorAll('#hr-an .hr-an-sel'), mb = document.getElementById('hr-an-merge');
+      sels.forEach(function (c) { c.addEventListener('change', function () { if (mb) mb.disabled = Array.from(sels).filter(function (x) { return x.checked; }).length < 2; }); });
+      if (mb) mb.addEventListener('click', function () {
+        var idx = Array.from(sels).filter(function (x) { return x.checked; }).map(function (x) { return parseInt(x.dataset.i, 10); }).sort(function (a, b) { return a - b; });
+        if (idx.length < 2) return;
+        var nm = [];
+        idx.forEach(function (i) { S.list[i].names.forEach(function (n) { if (nm.indexOf(n) < 0) nm.push(n); }); });
+        S.list[idx[0]] = { names: nm };
+        for (var k = idx.length - 1; k > 0; k--) S.list.splice(idx[k], 1);
+        hrAnSave(); renderHrAn();
+      });
+      document.querySelectorAll('#hr-an .hr-an-split').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var i = parseInt(b.dataset.i, 10), parts = S.list[i].names.map(function (n) { return { names: [n] }; });
+          S.list.splice.apply(S.list, [i, 1].concat(parts)); hrAnSave(); renderHrAn();
         });
       });
       document.querySelectorAll('#hr-an .hr-an-del').forEach(function (b) { b.addEventListener('click', function () { S.list.splice(parseInt(b.dataset.i, 10), 1); hrAnSave(); renderHrAn(); }); });
