@@ -1579,6 +1579,8 @@
     #hr-an { margin-top: 16px; }
     .hr-an-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .hr-an-ctl input.select-control { width: 300px; max-width: 100%; }
+    #hr-an-stage { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    #hr-an-stage .btn { min-height: 30px; padding: 4px 12px; }
     .hr-an-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
     .hr-an-items { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
     .hr-an-items li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-alt); }
@@ -12730,10 +12732,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var S = hrAnState(), H = hrState(), names = hrAnNames();
       S.list = S.list.filter(function (e) { return e && Array.isArray(e.names) && e.names.some(function (n) { return names.indexOf(n) >= 0; }); });
       var h = '<div class="card"><div class="card-header"><div><h2 class="card-title">Vonatnév-elemzések a riportban</h2>' +
-        '<div class="card-subtitle">A 6. fül elemzései a fenti hónapokra, az itt megadott sorrendben. Több vonatnév egy elemzésbe: „TOKAJ + HERNÁD”. A lista ebben a böngészőben megmarad.</div></div></div>' +
-        '<div class="hr-an-ctl"><input id="hr-an-add" class="select-control" list="hr-an-list" placeholder="Vonatnév (vagy több: A + B) hozzáadása…" autocomplete="off">' +
+        '<div class="card-subtitle">A 6. fül elemzései a fenti hónapokra, az itt megadott sorrendben. Válassz ki egy vagy több vonatnevet, majd add hozzá őket egy közös elemzésként vagy külön-külön. A lista ebben a böngészőben megmarad.</div></div></div>' +
+        '<div class="hr-an-ctl"><input id="hr-an-add" class="select-control" list="hr-an-list" placeholder="Vonatnév kiválasztása…" autocomplete="off">' +
         '<datalist id="hr-an-list">' + names.map(function (n) { return '<option value="' + escHtml(n) + '"></option>'; }).join('') + '</datalist>' +
-        '<button id="hr-an-addbtn" class="btn btn-outline" type="button">Hozzáadás</button>' +
+        '<span id="hr-an-stage"></span>' +
         (H.items.length ? '<button id="hr-an-fromsel" class="btn btn-outline" type="button" title="A fenti járatválasztóban szereplő vonatnevek, egyenként">A kiválasztott járatok vonatnevei</button>' : '') +
         '<label class="hr-an-opt"><input type="checkbox" id="hr-an-charts"' + (S.charts ? ' checked' : '') + '> grafikonokkal</label>' +
         '<label class="hr-an-opt"><input type="checkbox" id="hr-an-kpi"' + (S.kpi ? ' checked' : '') + '> KPI-kártyák a PDF elején</label>' +
@@ -12744,7 +12746,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           '<button type="button" class="btn btn-outline hr-an-mv" data-i="' + i + '" data-d="-1"' + (i ? '' : ' disabled') + ' aria-label="Feljebb">↑</button>' +
           '<button type="button" class="btn btn-outline hr-an-mv" data-i="' + i + '" data-d="1"' + (i < S.list.length - 1 ? '' : ' disabled') + ' aria-label="Lejjebb">↓</button>' +
           '<button type="button" class="btn btn-outline hr-an-del" data-i="' + i + '" aria-label="Törlés">×</button></li>';
-      }).join('') + '</ol>' + (S.list.length > 1 ? '<div class="hr-an-merge"><button id="hr-an-merge" class="btn btn-outline" type="button" disabled>Kijelöltek összevonása</button><span class="fc-small">Pipáld ki azokat a sorokat, amelyeket egy elemzésbe szeretnél tenni; az összevont elem az első kijelölt helyére kerül.</span></div>' : '')
+      }).join('') + '</ol>' + (S.list.length > 1 ? '<div class="hr-an-merge"><button id="hr-an-merge" class="btn btn-outline" type="button" disabled>Kijelöltek összevonása</button><span class="fc-small">Már a listában lévő sorok összevonása: pipáld ki őket; az összevont elem az első kijelölt helyére kerül.</span></div>' : '')
         : '<div class="fc-small" style="margin-top:8px;">Még nincs elemzés a listában.</div>';
       h += '</div><div id="hr-an-docs"></div>';
       host.innerHTML = h;
@@ -12760,20 +12762,32 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     }
     function bindHrAn(names) {
       var S = state.hrAn, inp = document.getElementById('hr-an-add');
-      var add = function () {
+      // kiválasztott, még hozzá nem adott vonatnevek
+      var stage = state.hrAnStage = (state.hrAnStage || []).filter(function (n) { return names.indexOf(n) >= 0; });
+      var drawStage = function () {
+        var el = document.getElementById('hr-an-stage');
+        el.innerHTML = stage.map(function (n, i) { return '<span class="hr-chip">' + escHtml(n) + '<button type="button" data-i="' + i + '" aria-label="Eltávolítás">×</button></span>'; }).join('') +
+          (stage.length > 1 ? '<button id="hr-an-addone" class="btn btn-primary" type="button">Hozzáadás egy elemzésként (' + stage.length + ')</button><button id="hr-an-addsep" class="btn btn-outline" type="button">Hozzáadás külön-külön</button>'
+            : stage.length === 1 ? '<button id="hr-an-addsep" class="btn btn-primary" type="button">Hozzáadás</button><span class="fc-small">Összevonáshoz válassz még vonatnevet.</span>' : '');
+        el.querySelectorAll('.hr-chip button').forEach(function (b) { b.addEventListener('click', function () { stage.splice(parseInt(b.dataset.i, 10), 1); drawStage(); }); });
+        var one = document.getElementById('hr-an-addone'), sep = document.getElementById('hr-an-addsep');
+        if (one) one.addEventListener('click', function () { S.list.push({ names: stage.slice() }); stage.length = 0; hrAnSave(); renderHrAn(); });
+        if (sep) sep.addEventListener('click', function () { stage.forEach(function (n) { S.list.push({ names: [n] }); }); stage.length = 0; hrAnSave(); renderHrAn(); });
+      };
+      var pick = function () {
         var v = inp.value.trim();
         if (!v) return;
-        var parts = v.split('+').map(function (x) { return x.trim(); }).filter(Boolean), out = [], bad = [];
+        var parts = v.split('+').map(function (x) { return x.trim(); }).filter(Boolean), bad = [];
         parts.forEach(function (p) {
           var np = normText(p), hit = names.find(function (n) { return n === p; }) || names.find(function (n) { return normText(n) === np; }) || names.find(function (n) { return normText(n).indexOf(np) === 0; });
-          if (hit) { if (out.indexOf(hit) < 0) out.push(hit); } else bad.push(p);
+          if (hit) { if (stage.indexOf(hit) < 0) stage.push(hit); } else bad.push(p);
         });
         if (bad.length) { showToast('Nincs ilyen vonatnév: ' + bad.join(', '), 'warn'); return; }
-        S.list.push({ names: out }); hrAnSave(); renderHrAn();
-        var ni = document.getElementById('hr-an-add'); if (ni) ni.focus();
+        inp.value = ''; drawStage(); inp.focus();
       };
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
-      document.getElementById('hr-an-addbtn').addEventListener('click', add);
+      inp.addEventListener('change', pick);
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pick(); } });
+      drawStage();
       var fs = document.getElementById('hr-an-fromsel');
       if (fs) fs.addEventListener('click', function () {
         var occ = state.occ, got = [];
