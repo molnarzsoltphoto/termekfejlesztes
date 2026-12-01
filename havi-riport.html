@@ -3099,6 +3099,20 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var dates = raw.dates;
       var routes = raw.routes;
       var rowsFlat = (raw.rowsFlat instanceof Int32Array) ? raw.rowsFlat : new Int32Array(raw.rowsFlat);
+      // a korábban feltöltött adatban maradt érvénytelen napok (pl. november 31.) sorainak elhagyása
+      if (dates.some(function (d) { return !isRealDate(d); })) {
+        var keep = [], remap = new Int32Array(dates.length).fill(-1);
+        dates.forEach(function (d, i) { if (isRealDate(d)) { remap[i] = keep.length; keep.push(d); } });
+        var nf = [], nRows = Math.floor(rowsFlat.length / STRIDE);
+        for (var q = 0; q < nRows; q++) {
+          var nd = remap[rowsFlat[q * STRIDE]];
+          if (nd < 0) continue;
+          nf.push(nd);
+          for (var c = 1; c < STRIDE; c++) nf.push(rowsFlat[q * STRIDE + c]);
+        }
+        console.warn('Érvénytelen dátumok kihagyva:', dates.filter(function (d) { return !isRealDate(d); }));
+        dates = keep; rowsFlat = new Int32Array(nf);
+      }
 
       var dateMap = new Map();
       var dateYear = new Int16Array(dates.length);
@@ -3428,7 +3442,18 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       return rows;
     }
 
+    // valódi naptári nap-e (pl. 2026-11-31 nem az)
+    function isRealDate(iso) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+      if (!m) return false;
+      var t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+      return t.getUTCFullYear() === +m[1] && t.getUTCMonth() === +m[2] - 1 && t.getUTCDate() === +m[3];
+    }
     function normalizeDate(raw) {
+      var r = normalizeDate0(raw);
+      return r && isRealDate(r) ? r : null;
+    }
+    function normalizeDate0(raw) {
       if (!raw) return null;
       var s = String(raw).trim().split(/\s+/)[0].replace(/\.$/, '');
       var m = s.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/);
