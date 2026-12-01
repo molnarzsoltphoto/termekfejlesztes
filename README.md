@@ -130,3 +130,7 @@ Több vonatnév is kiválasztható (a mezőbe írva hozzáadódik, a × eltávol
 ## Havi riport: vonatnév-elemzések egy PDF-ben (8. fül)
 
 A KPI-kártyák alatt megadható, milyen vonatnév-elemzések kerüljenek a riportba és milyen sorrendben (vonatnevek kiválasztása, majd „Hozzáadás egy elemzésként” vagy „külön-külön”; ↑/↓, ×; több vonatnév egy elemzésbe: „TOKAJ + HERNÁD”, vagy a sorok kipipálása és „Kijelöltek összevonása”; „Szétbontás” visszaállítja vonatnevenként; „A kiválasztott járatok vonatnevei” gomb a járatválasztóból veszi át). Az elemzések a havi riport hónapjaira készülnek (összevetés: előző év azonos hónapjai), alapból csak szöveggel, kérésre grafikonokkal. „⬇ PDF”: a KPI-kártyák (kikapcsolható) és az elemzések egy fájlban, mindegyik új oldalon. A lista az adott böngészőben megmarad.
+
+## Napi grafikonok a vonatnév-elemzésben
+
+A Forgalom és a Kihasználtság fejezetben a kétéves havi grafikon alatt napi grafikon is van: a vizsgált időszak napjai (legfeljebb ~3 hónap; hosszabb időszaknál az utolsó hónap). Forgalom: foglalt utas / vonat naponta, egy évvel korábbi azonos hétnappal összevetve; kihasználtság: kocsiosztályonként naponta, 90%-os segédvonallal; a hétvégék kiemelve. A szövegben a legerősebb/leggyengébb nap, hétvége/hétköznap átlaga és a napi kihasználtság sávja (a havi riport szöveges elemzéseiben is). PDF-ben és PowerPointban is (a napi grafikon külön dián).

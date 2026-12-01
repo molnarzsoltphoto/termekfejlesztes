@@ -1590,6 +1590,7 @@
     .hr-an-sel { width: 16px; height: 16px; cursor: pointer; accent-color: var(--navy); }
     .hr-an-merge { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
     .hr-an-doc { max-width: 980px; margin: 16px auto 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 28px 36px 24px; }
+    .an-figcap { font-size: 12px; font-weight: 700; color: var(--text-muted); margin: 10px 0 2px; }
     #an-ctl .hr-items { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
     /* Lenyitható blokkok */
@@ -11102,6 +11103,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var trains = new Map(), days = new Map(), shift = 0, runsP = 0, runsPy = 0, bkP = 0, capP = 0, bkPy = 0, capPy = 0;
       var bz = biszRowOf(occ), bzTr = 0, bzPax = 0, bzRev = 0, bikeFullP = 0, bikeRunsP = 0, bikeB = 0, bikeC = 0;
       var dmKey = function (d) { return occ.dates[d].slice(0, 7); };
+      // napi sorok (a napi grafikonokhoz): foglalás, kapacitás, közlekedés, osztályonként foglalás / kapacitás
+      var nD = occ.dates.length, DY = { bk: new Float64Array(nD), cap: new Float64Array(nD), runs: new Int32Array(nD) };
+      AN_CLS.forEach(function (K) { DY['b' + K.k] = new Float64Array(nD); DY['c' + K.k] = new Float64Array(nD); });
       for (var i = 0; i < occ.rowCount; i++) {
         var off = i * STRIDE, r = R[off + 1];
         if (!mask[r]) continue;
@@ -11109,11 +11113,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         var c1 = R[off + 2], b1 = R[off + 3], c2 = R[off + 4], b2 = R[off + 5], cp = R[off + 12], bp = R[off + 13];
         var bk = b1 + b2 + bp + (CAP_ALL ? R[off + 9] + R[off + 11] : 0), cap = c1 + c2 + cp + (CAP_ALL ? R[off + 8] + R[off + 10] : 0);
         M.bk[mi] += bk; M.cap[mi] += cap; M.runs[mi] += 1;
+        DY.bk[d] += bk; DY.cap[d] += cap; DY.runs[d]++;
         var inP = !!spec.dIn[d], inPy = !inP && !!spec.dPy[d];
         for (var ci = 0; ci < AN_CLS.length; ci++) {
           var K = AN_CLS[ci], cc = R[off + K.ci], bb = R[off + K.ci + 1];
           if (!cc) continue;
-          M['b' + K.k][mi] += bb; M['c' + K.k][mi] += cc;
+          M['b' + K.k][mi] += bb; M['c' + K.k][mi] += cc; DY['b' + K.k][d] += bb; DY['c' + K.k][d] += cc;
           if (inP) { P[K.k][0] += bb; P[K.k][1] += cc; FULL[K.k][1]++; if (bb >= 0.9 * cc) FULL[K.k][0]++; }
           else if (inPy) { PY[K.k][0] += bb; PY[K.k][1] += cc; }
         }
@@ -11178,7 +11183,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var tl = Array.from(trains.values());
       var dl = Array.from(days.values()).map(function (x) { x.occ = x.cap ? x.bk / x.cap : 0; return x; });
       return {
-        name: name, names: names, months: months, pms: pms, M: M, mo: mo, trains: tl, days: dl, wd: wd, wdPy: wdPy,
+        name: name, names: names, months: months, pms: pms, M: M, mo: mo, dy: DY, spec: spec, trains: tl, days: dl, wd: wd, wdPy: wdPy,
         runs: runsP, bk: bkP, cap: capP, occ: capP ? bkP / capP : 0, runsPy: runsPy, bkPy: bkPy, occPy: capPy ? bkPy / capPy : null,
         cls: AN_CLS.map(function (K) { return { k: K.k, label: K.label, color: K.color, seat: K.seat, bk: P[K.k][0], cap: P[K.k][1], occ: P[K.k][1] ? P[K.k][0] / P[K.k][1] : null, occPy: PY[K.k][1] ? PY[K.k][0] / PY[K.k][1] : null, runs: FULL[K.k][1], full: FULL[K.k][0] }; }).filter(function (c) { return c.cap > 0; }),
         bpr: bkP / runsP, bprPy: runsPy ? bkPy / runsPy : null, shift: shift,
@@ -11310,6 +11315,86 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       g += '<text x="' + ml + '" y="10" font-size="11" fill="#475569">foglalt utas / közlekedő vonat</text>';
       return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%" xmlns="http://www.w3.org/2000/svg">' + g + '</svg>';
     }
+    // A napi grafikonok ablaka: a vizsgált időszak napjai, ha legfeljebb ~3 hónap; különben az időszak utolsó hónapja
+    function anDayWin(A) {
+      var occ = state.occ, sp = A.spec, ds = [];
+      for (var d = 0; d < occ.dates.length; d++) if (sp.dIn[d]) ds.push(d);
+      if (ds.length < 2) return null;
+      var label;
+      if (ds.length > 93) {
+        var lm = occ.dates[ds[ds.length - 1]].slice(0, 7);
+        ds = ds.filter(function (d) { return occ.dates[d].slice(0, 7) === lm; });
+        label = moLabelLong(lm) + ' (az időszak utolsó hónapja)';
+      } else label = A.label;
+      ds = ds.filter(function (d) { return A.dy.runs[d] > 0; });
+      if (ds.length < 2) return null;
+      if (!occ._dIdx) { occ._dIdx = new Map(); occ.dates.forEach(function (x, i) { occ._dIdx.set(x, i); }); }
+      // összevetés: egy évvel korábban, azonos hét napja (364 nap)
+      var py = ds.map(function (d) { var t = new Date(Date.parse(occ.dates[d] + 'T00:00:00Z') - 364 * 86400000).toISOString().slice(0, 10), j = occ._dIdx.get(t); return j === undefined ? -1 : j; });
+      return { ds: ds, py: py, label: label };
+    }
+    function anDayAxis(ds, W, X, H, g) {
+      var occ = state.occ, n = ds.length, ev = n <= 16 ? 1 : n <= 35 ? 2 : n <= 62 ? 4 : 7, multiM = occ.dates[ds[0]].slice(0, 7) !== occ.dates[ds[n - 1]].slice(0, 7);
+      ds.forEach(function (d, i) {
+        var dt = occ.dates[d], wd = occ.dateWd[d];
+        if (wd >= 5) g.push('<rect x="' + (X(i) - (X(1) - X(0)) / 2).toFixed(1) + '" y="0" width="' + (X(1) - X(0)).toFixed(1) + '" height="' + (H - 26) + '" fill="#f1f5f9"/>');
+        if (i % ev === 0) g.push('<text x="' + X(i).toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" font-size="10.5" fill="#64748b">' + (multiM ? dt.slice(5, 7) + '.' + dt.slice(8) + '.' : parseInt(dt.slice(8), 10) + '.') + '</text>');
+      });
+    }
+    // Forgalom napi bontásban: foglalt utas / közlekedő vonat, az előző év azonos hétnapjával
+    function anSvgDaily(A, win) {
+      var W = 860, H = 240, ml = 58, mr = 16, mt = 14, mb = 28, ds = win.ds, Y0 = A.dy;
+      var cur = ds.map(function (d) { return Y0.runs[d] ? Y0.bk[d] / Y0.runs[d] : null; });
+      var py = win.py.map(function (j) { return j >= 0 && Y0.runs[j] ? Y0.bk[j] / Y0.runs[j] : null; });
+      var all = cur.concat(py).filter(function (v) { return v; }), mx = all.length ? Math.max.apply(null, all) : 1, sy = niceStepV(mx, 4); mx = Math.ceil(mx / sy) * sy;
+      var bw = (W - ml - mr) / ds.length, X = function (i) { return ml + bw * (i + 0.5); }, Y = function (v) { return mt + (1 - v / mx) * (H - mt - mb); };
+      var g = [];
+      anDayAxis(ds, W, X, H, g);
+      for (var y = 0; y <= mx + 1e-9; y += sy) g.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(y) + '" y2="' + Y(y) + '" stroke="#e2e8f0"/><text x="' + (ml - 6) + '" y="' + (Y(y) + 4) + '" text-anchor="end" font-size="11" fill="#64748b">' + fmtInt(y) + '</text>');
+      var line = function (vals, col, dash, wd) { var d = '', pen = false; vals.forEach(function (v, i) { if (!v) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; }); return d ? '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + wd + '"' + (dash ? ' stroke-dasharray="5 4"' : '') + ' stroke-linejoin="round"/>' : ''; };
+      g.push(line(py, '#94a3b8', true, 1.6), line(cur, '#0b2e59', false, 2.2));
+      if (ds.length <= 45) cur.forEach(function (v, i) { if (v) g.push('<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="2.6" fill="#0b2e59"/>'); });
+      g.push('<text x="' + ml + '" y="10" font-size="11" fill="#475569">foglalt utas / közlekedő vonat, naponta</text>');
+      return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%" xmlns="http://www.w3.org/2000/svg">' + g.join('') + '</svg>';
+    }
+    // Kihasználtság napi bontásban kocsiosztályonként
+    function anSvgClassDaily(A, win, seat) {
+      var W = 860, H = 240, ml = 50, mr = 70, mt = 12, mb = 28, ds = win.ds, Y0 = A.dy;
+      var cls = A.cls.filter(function (c) { return c.seat === seat; });
+      var ser = cls.map(function (c) { return { c: c, v: ds.map(function (d) { return Y0['c' + c.k][d] ? 100 * Y0['b' + c.k][d] / Y0['c' + c.k][d] : null; }) }; });
+      var bw = (W - ml - mr) / ds.length, X = function (i) { return ml + bw * (i + 0.5); }, Y = function (v) { return mt + (1 - Math.min(v, 100) / 100) * (H - mt - mb); };
+      var g = [];
+      anDayAxis(ds, W, X, H, g);
+      for (var y = 0; y <= 100; y += 20) g.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(y) + '" y2="' + Y(y) + '" stroke="#e2e8f0"/><text x="' + (ml - 6) + '" y="' + (Y(y) + 4) + '" text-anchor="end" font-size="11" fill="#64748b">' + y + '%</text>');
+      g.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(90) + '" y2="' + Y(90) + '" stroke="#b45309" stroke-dasharray="4 3" stroke-width="1"/>');
+      var ends = [];
+      ser.forEach(function (s) {
+        var d = '', pen = false, last = null;
+        s.v.forEach(function (v, i) { if (v === null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; last = i; });
+        if (d) g.push('<path d="' + d + '" fill="none" stroke="' + s.c.color + '" stroke-width="2" stroke-linejoin="round"/>');
+        if (last !== null) ends.push({ y: Y(s.v[last]), x: X(last), t: s.c.label });
+      });
+      ends.sort(function (a, b) { return a.y - b.y; });
+      for (var k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 13) ends[k].y = ends[k - 1].y + 13;
+      ends.forEach(function (e) { g.push('<text x="' + (e.x + 6) + '" y="' + (e.y + 4) + '" font-size="11" font-weight="600" fill="#0f172a">' + e.t + '</text>'); });
+      return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%" xmlns="http://www.w3.org/2000/svg">' + g.join('') + '</svg>';
+    }
+    // napi összegző mondatok (szöveges módban is megjelennek)
+    function anDailyText(A, win) {
+      var occ = state.occ, Y0 = A.dy, ds = win.ds, best = null, worst = null, we = [0, 0], wk = [0, 0], hi = 0, oMin = null, oMax = null;
+      var dl = function (d) { return balShortDate(occ.dates[d]) + ' (' + AN_WD_S[occ.dateWd[d]] + ')'; };
+      ds.forEach(function (d) {
+        var v = Y0.bk[d] / Y0.runs[d], o = Y0.cap[d] ? Y0.bk[d] / Y0.cap[d] : null;
+        if (!best || v > best.v) best = { d: d, v: v };
+        if (!worst || v < worst.v) worst = { d: d, v: v };
+        if (occ.dateWd[d] >= 5) { we[0] += Y0.bk[d]; we[1] += Y0.runs[d]; } else { wk[0] += Y0.bk[d]; wk[1] += Y0.runs[d]; }
+        if (o !== null) { if (oMin === null || o < oMin.o) oMin = { d: d, o: o }; if (oMax === null || o > oMax.o) oMax = { d: d, o: o }; if (o >= 0.9) hi++; }
+      });
+      var tr = 'Napi bontásban (' + win.label + ') a legerősebb nap ' + dl(best.d) + ' volt (Ø ' + fmtInt(best.v) + ' foglalt/vonat), a leggyengébb ' + dl(worst.d) + ' (Ø ' + fmtInt(worst.v) + ')' +
+        (we[1] && wk[1] ? '; hétvégén Ø ' + fmtInt(we[0] / we[1]) + ', hétköznap Ø ' + fmtInt(wk[0] / wk[1]) + ' foglalt/vonat' : '') + '.';
+      var oc = oMin ? 'Napi bontásban a teljes kihasználtság ' + anPct(100 * oMin.o) + ' (' + dl(oMin.d) + ') és ' + anPct(100 * oMax.o) + ' (' + dl(oMax.d) + ') között mozgott' + (hi ? '; ' + hi + ' napon érte el a 90%-ot' : '') + '.' : '';
+      return { traffic: tr, occ: oc };
+    }
     function anSvgClass(A, seat) {
       var mo = A.mo, ms = mo.months.slice(-24), W = 860, H = 250, ml = 50, mr = 70, mt = 12, mb = 30;
       var cls = A.cls.filter(function (c) { return c.seat === seat; });
@@ -11402,8 +11487,13 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var h = '<div class="an-head"><div class="an-kicker">Vonatnév-elemzés' + (A.names.length > 1 ? ' – ' + A.names.length + ' vonatnév összevonva' : '') + '</div><h2>' + escHtml(A.name) + (A.names.length === 1 ? hybBadge(A.name) : '') + '</h2><div class="an-sub">' + T.per + ' • összevetés: előző év ' + (A.short ? 'azonos hétnapjai' : 'azonos hónapjai') + ' • készült: ' + todayHu() + '</div></div>' + kp;
       h += hybNote(A.names, false);
       h += '<section class="an-sec an-sum"><h3>Összefoglaló</h3><ul>' + T.sum.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ul></section>';
-      h += anSection('traffic', 'Forgalom', T.traffic, fig(anSvgMonthly(A)), leg('<span><i style="background:#0b2e59"></i>foglalt utas / vonat</span><span><i class="dash"></i>előző év</span><span><i style="background:#dbeafe"></i>vizsgált időszak</span>'));
-      h += anSection('occ', 'Kihasználtság kocsiosztályonként', T.occ, fig(anSvgClass(A, true)), leg(anClsLegend(A, true)));
+      var win = A.short && A.per === 'D' ? null : anDayWin(A), DT = win ? anDailyText(A, win) : null;
+      h += anSectionN('traffic', 'Forgalom', T.traffic + (DT ? ' ' + DT.traffic : ''), [
+        { cap: 'Havonta, az elmúlt két évben', svg: fig(anSvgMonthly(A)), legend: '<span><i style="background:#0b2e59"></i>foglalt utas / vonat</span><span><i class="dash"></i>előző év</span><span><i style="background:#dbeafe"></i>vizsgált időszak</span>' },
+        win ? { cap: 'Naponta – ' + win.label, svg: fig(anSvgDaily(A, win)), legend: '<span><i style="background:#0b2e59"></i>foglalt utas / vonat</span><span><i class="dash"></i>egy évvel korábban, azonos hétnap</span><span><i style="background:#e2e8f0"></i>hétvége</span>' } : {}]);
+      h += anSectionN('occ', 'Kihasználtság kocsiosztályonként', T.occ + (DT && DT.occ ? ' ' + DT.occ : ''), [
+        { cap: 'Havonta, az elmúlt két évben', svg: fig(anSvgClass(A, true)), legend: anClsLegend(A, true) },
+        win ? { cap: 'Naponta – ' + win.label, svg: fig(anSvgClassDaily(A, win, true)), legend: anClsLegend(A, true) + '<span><i style="background:#b45309"></i>90%</span><span><i style="background:#e2e8f0"></i>hétvége</span>' } : {}]);
       if (T.sleep) h += anSection('sleep', 'Fekvő- és hálóhely', T.sleep, fig(anSvgClass(A, false)), leg(anClsLegend(A, false)));
       if (T.wd) h += anSection('wd', 'A hét napjai', T.wd, fig(anSvgWeekday(A)), leg('<span><i style="background:#0b2e59"></i>' + capLbl('occlc') + '</span><span><i class="dash"></i>előző év</span>'));
       h += anSection('trains', 'Vonatonként', T.trains + (T.days ? ' ' + T.days : ''), fig(anSvgTrains(A)), leg('<span><i style="background:#0b2e59"></i>Ø kihasználtság</span><span><i style="background:#b45309"></i>a közlekedések ≥15%-ában 90% fölött</span><span>jobbra: 90% fölötti közlekedés / összes</span>'));
@@ -11421,6 +11511,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       h += '<section class="an-sec an-rec"><h3>Következtetések és javaslatok</h3><ol>' + T.rec.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
         '<p class="fc-small">Automatikusan, szabályok alapján összeállított elemzés a betöltött adatokból (helyjegyfoglalás, kapacitás, kerékpár, bisztró, menetrendszerűség, összeállítási eltérések). Küszöbök: telítettség ≥90%, rendszeres = a közlekedések ≥15%-a, alacsony = Ø &lt;35%. A javaslatok kiindulópontok, nem döntések.</p></section>';
       return { html: h, A: A, T: T, post: function (host) { var ph = host.querySelector('.an-pun-host'); if (ph && A.pun) pdLines(ph, pdModel(), A.pun.entry || A.name); } };
+    }
+    // szakasz több grafikonnal: figs = [{ cap, svg, legend }]
+    function anSectionN(id, title, text, figs) {
+      return '<section class="an-sec" data-sec="' + id + '"><h3>' + title + '</h3>' + (text ? '<p>' + text + '</p>' : '') +
+        figs.map(function (f) { return (f.cap && f.svg ? '<div class="an-figcap">' + f.cap + '</div>' : '') + (f.svg ? '<div class="an-fig">' + f.svg + '</div>' : '') + (f.svg && f.legend ? '<div class="pd-legend">' + f.legend + '</div>' : ''); }).join('') + '</section>';
     }
     function anSection(id, title, text, svg, legend) {
       return '<section class="an-sec" data-sec="' + id + '"><h3>' + title + '</h3>' + (text ? '<p>' + text + '</p>' : '') + (svg ? '<div class="an-fig">' + svg + '</div>' : '') + (legend ? '<div class="pd-legend">' + legend + '</div>' : '') + '</section>';
@@ -11557,6 +11652,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           pptTable(sl, { table: tableModel(tbl, 16), headline: '' }, 0.5, txtP ? 2.0 : 1.4, 12.33);
         } else {
           sl.addText(txtP, { x: 0.5, y: 1.4, w: 12.33, h: 3, fontFace: PPT_FONT, fontSize: 16, color: '0F172A', valign: 'top' });
+        }
+        // további grafikonok (pl. napi bontás) külön dián
+        var svgs = Array.from(sec.querySelectorAll('svg'));
+        for (var j = 1; j < svgs.length; j++) {
+          var fg = svgs[j].closest('.an-fig'), cap = fg && fg.previousElementSibling && fg.previousElementSibling.classList.contains('an-figcap') ? fg.previousElementSibling.textContent : '';
+          var sx = pptx.addSlide();
+          pptHeader(sx, pptx, sec.querySelector('h3').textContent + (cap ? ' – ' + cap : ''), sub);
+          pptImage(sx, await anSvgCanvas(svgs[j]), 0.5, 1.4, 12.33, 5.5);
         }
       }
       var recL = Array.from(root.querySelectorAll('section.an-rec li')).map(function (li) { return li.textContent; });
@@ -12971,13 +13074,13 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       if (m) { var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]; return [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
       return null;
     }
-    async function pdfSvg(P, svg, maxH) {
+    async function pdfSvg(P, svg, maxH, extra) {
       var im = await svgToImage(svg), sc = 2, c = document.createElement('canvas');
       c.width = Math.round(im.w * sc); c.height = Math.round(im.h * sc);
       var ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(im.img, 0, 0, c.width, c.height);
       var w = PDF_CW, h = w * im.h / im.w;
       if (maxH && h > maxH) { h = maxH; w = h * im.w / im.h; }
-      pdfNeed(P, h + 2);
+      pdfNeed(P, h + 2 + (extra || 0));
       P.doc.addImage(c.toDataURL('image/png'), 'PNG', PDF_M + (PDF_CW - w) / 2, P.y, w, h, undefined, 'FAST');
       P.y += h + 2;
     }
@@ -13067,6 +13170,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         P.y += 2;
         return;
       }
+      if (cls.contains('an-fig') && el.querySelector('svg')) {
+        if (opt && opt.noCharts) return;
+        var nx = el.nextElementSibling;
+        await pdfSvg(P, el.querySelector('svg'), 120, nx && nx.classList.contains('pd-legend') ? 8 : 0);
+        return;
+      }
       if (tag === 'svg' || tag === 'SVG') { if (!(opt && opt.noCharts)) await pdfSvg(P, el, 120); return; }
       if (tag === 'UL' || tag === 'OL') { pdfList(P, el); return; }
       if (tag === 'TABLE') { pdfTable(P, el); return; }
@@ -13079,6 +13188,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         return;
       }
       if (!el.textContent.trim()) return;
+      if (cls.contains('an-figcap')) {
+        // a felirat a grafikonjával egy oldalra kerüljön
+        var nf = el.nextElementSibling, sv = nf && nf.querySelector && nf.querySelector('svg'), need = 8;
+        if (sv && !(opt && opt.noCharts)) { var vb = (sv.getAttribute('viewBox') || '0 0 860 240').split(/\s+/).map(Number); need += Math.min(120, PDF_CW * vb[3] / vb[2]) + 10; }
+        pdfNeed(P, need); pdfPara(P, el, { size: 8, bold: true, color: PDF_MUTED, after: 1 }); return;
+      }
       if (cls.contains('fc-small')) pdfPara(P, el, { size: 7.5, color: PDF_MUTED });
       else pdfPara(P, el);
     }
