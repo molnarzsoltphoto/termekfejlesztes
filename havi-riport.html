@@ -11129,7 +11129,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var bz = biszRowOf(occ), bzTr = 0, bzPax = 0, bzRev = 0, bikeFullP = 0, bikeRunsP = 0, bikeB = 0, bikeC = 0;
       var dmKey = function (d) { return occ.dates[d].slice(0, 7); };
       // napi sorok (a napi grafikonokhoz): foglalás, kapacitás, közlekedés, osztályonként foglalás / kapacitás
-      var nD = occ.dates.length, DY = { bk: new Float64Array(nD), cap: new Float64Array(nD), runs: new Int32Array(nD) };
+      var nD = occ.dates.length, DY = { bk: new Float64Array(nD), cap: new Float64Array(nD), runs: new Int32Array(nD), bzTr: new Float64Array(nD), bzRev: new Float64Array(nD), bzOn: null };
       AN_CLS.forEach(function (K) { DY['b' + K.k] = new Float64Array(nD); DY['c' + K.k] = new Float64Array(nD); });
       for (var i = 0; i < occ.rowCount; i++) {
         var off = i * STRIDE, r = R[off + 1];
@@ -11139,6 +11139,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         var bk = b1 + b2 + bp + (CAP_ALL ? R[off + 9] + R[off + 11] : 0), cap = c1 + c2 + cp + (CAP_ALL ? R[off + 8] + R[off + 10] : 0);
         M.bk[mi] += bk; M.cap[mi] += cap; M.runs[mi] += 1;
         DY.bk[d] += bk; DY.cap[d] += cap; DY.runs[d]++;
+        if (bz && bz.tr[i] > 0) { DY.bzTr[d] += bz.tr[i]; DY.bzRev[d] += bz.rev[i]; }
         var inP = !!spec.dIn[d], inPy = !inP && !!spec.dPy[d];
         for (var ci = 0; ci < AN_CLS.length; ci++) {
           var K = AN_CLS[ci], cc = R[off + K.ci], bb = R[off + K.ci + 1];
@@ -11208,7 +11209,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var tl = Array.from(trains.values());
       var dl = Array.from(days.values()).map(function (x) { x.occ = x.cap ? x.bk / x.cap : 0; return x; });
       return {
-        name: name, names: names, months: months, pms: pms, M: M, mo: mo, dy: DY, spec: spec, trains: tl, days: dl, wd: wd, wdPy: wdPy,
+        name: name, names: names, months: months, pms: pms, M: M, mo: mo, dy: DY, spec: spec, bzSpan: state.bisz && state.bisz.d0 ? [state.bisz.d0, state.bisz.last || '9999-12-31'] : null, trains: tl, days: dl, wd: wd, wdPy: wdPy,
         runs: runsP, bk: bkP, cap: capP, occ: capP ? bkP / capP : 0, runsPy: runsPy, bkPy: bkPy, occPy: capPy ? bkPy / capPy : null,
         cls: AN_CLS.map(function (K) { return { k: K.k, label: K.label, color: K.color, seat: K.seat, bk: P[K.k][0], cap: P[K.k][1], occ: P[K.k][1] ? P[K.k][0] / P[K.k][1] : null, occPy: PY[K.k][1] ? PY[K.k][0] / PY[K.k][1] : null, runs: FULL[K.k][1], full: FULL[K.k][0] }; }).filter(function (c) { return c.cap > 0; }),
         bpr: bkP / runsP, bprPy: runsPy ? bkPy / runsPy : null, shift: shift,
@@ -11404,6 +11405,40 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       ends.forEach(function (e) { g.push('<text x="' + (e.x + 6) + '" y="' + (e.y + 4) + '" font-size="11" font-weight="600" fill="#0f172a">' + e.t + '</text>'); });
       return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%" xmlns="http://www.w3.org/2000/svg">' + g.join('') + '</svg>';
     }
+    // Bisztró naponta: eladások (tranzakció) a vizsgált napokon (csak a bisztró-adat időszakában)
+    function anBzWin(A, win) {
+      if (!A.bz || !A.bzSpan || !win) return null;
+      var occ = state.occ, ds = win.ds.filter(function (d) { return occ.dates[d] >= A.bzSpan[0] && occ.dates[d] <= A.bzSpan[1]; });
+      if (ds.length < 2) return null;
+      var tot = 0, zero = 0; ds.forEach(function (d) { tot += A.dy.bzTr[d]; if (!A.dy.bzTr[d]) zero++; });
+      return tot > 0 ? { ds: ds, label: win.label, zero: zero } : null;
+    }
+    function anSvgBzDaily(A, bw0) {
+      var W = 860, H = 220, ml = 58, mr = 16, mt = 14, mb = 28, ds = bw0.ds, Y0 = A.dy;
+      var v = ds.map(function (d) { return Y0.bzTr[d]; }), mx = Math.max.apply(null, v) || 1, sy = niceStepV(mx, 4); mx = Math.ceil(mx / sy) * sy;
+      var bw = (W - ml - mr) / ds.length, X = function (i) { return ml + bw * (i + 0.5); }, Y = function (val) { return mt + (1 - val / mx) * (H - mt - mb); };
+      var g = [];
+      anDayAxis(ds, W, X, H, g);
+      for (var y = 0; y <= mx + 1e-9; y += sy) g.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(y) + '" y2="' + Y(y) + '" stroke="#e2e8f0"/><text x="' + (ml - 6) + '" y="' + (Y(y) + 4) + '" text-anchor="end" font-size="11" fill="#64748b">' + fmtInt(y) + '</text>');
+      var d = ''; v.forEach(function (val, i) { d += (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(val).toFixed(1); });
+      g.push('<path d="' + d + '" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-linejoin="round"/>');
+      if (ds.length <= 45) v.forEach(function (val, i) { g.push('<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(val).toFixed(1) + '" r="2.6" fill="' + (val ? '#7c3aed' : '#e11d48') + '"/>'); });
+      g.push('<text x="' + ml + '" y="10" font-size="11" fill="#475569">bisztró-eladás (tranzakció) naponta</text>');
+      return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%" xmlns="http://www.w3.org/2000/svg">' + g.join('') + '</svg>';
+    }
+    function anBzDailyText(A, bw0) {
+      var occ = state.occ, Y0 = A.dy, best = null, worst = null, zero = 0, we = [0, 0], wk = [0, 0];
+      var dl = function (d) { return balShortDate(occ.dates[d]) + ' (' + AN_WD_S[occ.dateWd[d]] + ')'; };
+      bw0.ds.forEach(function (d) {
+        var t = Y0.bzTr[d];
+        if (!best || t > best.t) best = { d: d, t: t };
+        if (!worst || t < worst.t) worst = { d: d, t: t };
+        if (!t) zero++;
+        if (occ.dateWd[d] >= 5) { we[0] += t; we[1]++; } else { wk[0] += t; wk[1]++; }
+      });
+      return 'Napi bontásban (' + bw0.label + ') a legtöbb eladás ' + dl(best.d) + ' volt (' + fmtInt(best.t) + ' tranzakció), a legkevesebb ' + dl(worst.d) + ' (' + fmtInt(worst.t) + ')' +
+        (we[1] && wk[1] ? '; hétvégén átlagosan ' + fmtInt(we[0] / we[1]) + ', hétköznap ' + fmtInt(wk[0] / wk[1]) + ' tranzakció naponta' : '') + (zero ? '; ' + zero + ' napon nem volt eladás' : '') + '.';
+    }
     // napi összegző mondatok (szöveges módban is megjelennek)
     function anDailyText(A, win) {
       var occ = state.occ, Y0 = A.dy, ds = win.ds, best = null, worst = null, we = [0, 0], wk = [0, 0], hi = 0, oMin = null, oMax = null;
@@ -11519,7 +11554,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       h += anSectionN('occ', 'Kihasználtság kocsiosztályonként', T.occ + (DT && DT.occ ? ' ' + DT.occ : ''), [
         { cap: 'Havonta, az elmúlt két évben', svg: fig(anSvgClass(A, true)), legend: anClsLegend(A, true) },
         win ? { cap: 'Naponta – ' + win.label, svg: fig(anSvgClassDaily(A, win, true)), legend: anClsLegend(A, true) + '<span><i style="background:#b45309"></i>90%</span><span><i style="background:#e2e8f0"></i>hétvége</span>' } : {}]);
-      if (T.sleep) h += anSection('sleep', 'Fekvő- és hálóhely', T.sleep, fig(anSvgClass(A, false)), leg(anClsLegend(A, false)));
+      if (T.sleep) h += anSectionN('sleep', 'Fekvő- és hálóhely', T.sleep, [
+        { cap: 'Havonta, az elmúlt két évben', svg: fig(anSvgClass(A, false)), legend: anClsLegend(A, false) },
+        win ? { cap: 'Naponta – ' + win.label, svg: fig(anSvgClassDaily(A, win, false)), legend: anClsLegend(A, false) + '<span><i style="background:#b45309"></i>90%</span><span><i style="background:#e2e8f0"></i>hétvége</span>' } : {}]);
       if (T.wd) h += anSection('wd', 'A hét napjai', T.wd, fig(anSvgWeekday(A)), leg('<span><i style="background:#0b2e59"></i>' + capLbl('occlc') + '</span><span><i class="dash"></i>előző év</span>'));
       h += anSection('trains', 'Vonatonként', T.trains + (T.days ? ' ' + T.days : ''), fig(anSvgTrains(A)), leg('<span><i style="background:#0b2e59"></i>Ø kihasználtság</span><span><i style="background:#b45309"></i>a közlekedések ≥15%-ában 90% fölött</span><span>jobbra: 90% fölötti közlekedés / összes</span>'));
       A.names.forEach(function (n) {
@@ -11530,7 +11567,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         h += bs;
       });
       if (A.bike) h += anSection('bike', 'Kerékpár', T.bike, A.bike.full ? fig(anSvgBike(A)) : '', '');
-      if (A.bz) h += anSection('bz', 'Bisztró', T.bz, '', '');
+      if (A.bz) {
+        var bzw = anBzWin(A, win);
+        h += anSectionN('bz', 'Bisztró', T.bz + (bzw ? ' ' + anBzDailyText(A, bzw) : ''), bzw ? [{ cap: 'Naponta – ' + bzw.label, svg: fig(anSvgBzDaily(A, bzw)), legend: '<span><i style="background:#7c3aed"></i>bisztró-eladás (tranzakció)</span>' + (bzw.zero ? '<span><i style="background:#e11d48"></i>nap eladás nélkül</span>' : '') + '<span><i style="background:#e2e8f0"></i>hétvége</span>' }] : []);
+      }
       if (A.pun) h += anSection('pun', 'Menetrendszerűség és kereslet', T.pun, nc ? '' : '<div class="an-pun-host"></div>', '');
       if (DV) h += anSection('dev', 'Összeállítási eltérések', DV.text, fig(DV.svg), DV.svg && !nc ? DEV_CAT.map(function (c) { return '<span><i style="background:' + DEV_COL[c] + '"></i>' + DEV_LBL[c] + '</span>'; }).join('') : '');
       h += '<section class="an-sec an-rec"><h3>Következtetések és javaslatok</h3><ol>' + T.rec.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
