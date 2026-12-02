@@ -15,6 +15,15 @@
 4. Firestore → `access` gyűjtemény: felhasználónként egy dokumentum (azonosító a kisbetűs e-mail, `role` mező). Az első `admin` dokumentumot a konzolban kell létrehozni.
 5. Rules → a `firestore.rules` tartalmának beillesztése → Publish.
 
+## Menetrend-animáció
+
+TEKNO → **Menetrend-animáció** (`#vonatok`), vagy közvetlenül a `menetrend-animacio.html`. Egy munkanap (2026. XII. 1., kedd) összes belföldi menetrend szerinti vonata, teljes napra. Két nézet van: **Ország** és **Budapest és környéke**. A színek a vonatnemeket jelölik: S/Sz személy kék, G sárga, Z lila, IR/sebes/ER zöld, IC/EC/EN/railjet sötétkék fehér kerettel. Lejátszás, sebességválasztó, időcsúszka; egy vonatra kattintva látszik a száma, a viszonylata és a következő megállója.
+
+- **Adat:** `menetrend-animacio.json`. Forrása a MÁV nyilvános belföldi közszolgáltatási menetrendje (2026. VIII. 31. – XII. 12.), ezért nem tartalmaz riportadatot. Tartalma: állomások, útvonalszakaszok és menetek (állomás, érkezés, indulás).
+- **Kimarad:** a HÉV, a pótlóbuszok és a busszal kiszolgált vonalak, a szegedi vasútvillamos, a vágányzárak, valamint a menetrendkönyvben nem szereplő vonalak (pl. 150).
+- **Nyomvonal:** a vonat a vasúthálózaton a legrövidebb úton halad, két megálló között egyenletes sebességgel (közelítés).
+- **Frissítés új menetrendnél:** a PDF-ből a feldolgozó szkriptekkel újra kell generálni a JSON-t; a HTML-t nem kell módosítani.
+
 ## Havi riport frissítése
 
 1. Nyisd meg a `riport-szerkeszto.html`-t (TEKNO → Havi riport → „Adatfrissítés (szerkesztő)”), jelentkezz be (`szerkeszto` vagy `admin` szerep).
