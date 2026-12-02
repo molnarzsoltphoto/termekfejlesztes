@@ -17,7 +17,7 @@
 
 ## Menetrend-animáció
 
-TEKNO → **Menetrend-animáció** (`#vonatok`), vagy közvetlenül a `menetrend-animacio.html`. Egy munkanap (2026. XII. 1., kedd) összes belföldi menetrend szerinti vonata, teljes napra. Két nézet van: **Ország** és **Budapest és környéke**. A színek a vonatnemeket jelölik: S/Sz személy kék, G sárga, Z lila, IR/sebes/ER zöld, IC/EC/EN/railjet sötétkék fehér kerettel. Lejátszás, sebességválasztó, időcsúszka; egy vonatra kattintva látszik a száma, a viszonylata és a következő megállója.
+TEKNO → **Menetrend-animáció** (`#vonatok`), vagy közvetlenül a `menetrend-animacio.html`. Egy munkanap (2026. XII. 1., kedd) összes belföldi menetrend szerinti vonata, teljes napra. Két nézet van: **Ország** és **Budapest és környéke**. A színek a vonatnemeket jelölik: S/Sz személy kék, G sárga, Z lila, IR/sebes/ER zöld, IC/EC/EN/railjet sötétkék fehér kerettel. Fekvő (16:9) elrendezés. Lejátszás, sebességválasztó, időcsúszka; a térkép nagyítható (görgetés, dupla kattintás, ＋/－ gomb, érintőképernyőn csippentés) és húzással mozgatható, nagyításkor az állomásnevek is megjelennek. Egy vonatra kattintva látszik a száma, a viszonylata és a következő megállója.
 
 - **Adat:** `menetrend-animacio.json`. Forrása a MÁV nyilvános belföldi közszolgáltatási menetrendje (2026. VIII. 31. – XII. 12.), ezért nem tartalmaz riportadatot. Tartalma: állomások, útvonalszakaszok és menetek (állomás, érkezés, indulás).
 - **Kimarad:** a HÉV, a pótlóbuszok és a busszal kiszolgált vonalak, a szegedi vasútvillamos, a vágányzárak, valamint a menetrendkönyvben nem szereplő vonalak (pl. 150).
