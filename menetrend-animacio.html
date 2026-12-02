@@ -25,6 +25,7 @@
 <body>
 <div id="wrap">
   <div id="ctl">
+    <select id="day" aria-label="Nap"><option value="1201">2026. dec. 1. (kedd)</option><option value="0726">2026. júl. 26. (vasárnap)</option></select>
     <select id="mode" aria-label="Nézet"><option value="hu">Ország</option><option value="bp">Budapest és környéke</option></select>
     <button id="play" type="button">⏸ Szünet</button>
     <select id="speed" aria-label="Sebesség"><option value="2">2 perc / mp</option><option value="5">5 perc / mp</option><option value="10" selected>10 perc / mp</option><option value="20">20 perc / mp</option></select>
@@ -49,6 +50,8 @@
   const MAP = { x: 16, y: 16, w: 1300, h: 1048 };
   const PX = 1340, PW = W - PX - 18;
   const MODES = { hu: { b: null, kx: 47.2, r: 5.2, ri: 6, tw: 2.6 }, bp: { b: [18.28, 46.97, 20.17, 47.87], kx: 47.42, r: 6.5, ri: 7.2, tw: 3.2 } };
+  const DAYS = { '1201': 'menetrend-animacio.json', '0726': 'menetrend-animacio-0726.json' };
+  let day = DAYS[Q.get('nap')] ? Q.get('nap') : '1201';
   let D, TR = [], LINES = [], CATS = [], CC = {}, mode = Q.get('mode') === 'bp' ? 'bp' : 'hu';
   let P, statCv, mapCv, mapDirty = true, ACT, ACTC, TOTC, LACT, SM, RANK, LMAX, ACTMAX, DEPALL, ARRALL;
   let current = Q.has('t') ? +Q.get('t') : 300, sel = null, shown = [];
@@ -63,7 +66,7 @@
 
   // ---- adat előkészítése
   function prepare() {
-    CATS = D.cats.map(c => ({ id: c[0], name: c[1], color: c[2] })); CATS.forEach(c => { CC[c.id] = c; });
+    CC = {}; CATS = D.cats.map(c => ({ id: c[0], name: c[1], color: c[2] })); CATS.forEach(c => { CC[c.id] = c; });
     LINES = D.lines.map(l => ({ id: l[0], name: l[1] }));
     const SEG = D.seg.map(a => { const o = []; let x = 0, y = 0; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; o.push([x / 1e4, y / 1e4]); } return o; });
     TR = D.tr.map(r => {
@@ -203,7 +206,7 @@
       g.font = (isBig ? '700 ' + big + 'px ' : '500 ' + small + 'px ') + 'Roboto, sans-serif';
       g.fillStyle = isBig ? '#c7d6ea' : '#8ea3be'; g.strokeStyle = '#0a1524'; g.lineWidth = 4;
       const dx = tw[4], dy = tw[5]; g.textAlign = dx < 0 ? 'right' : 'left';
-      const ddx = isBig && mode === 'bp' ? dx * 0.6 : dx, ddy = isBig && mode === 'bp' ? dy * 0.6 : dy;
+      const ddx = isBig && mode === 'bp' ? -40 : dx, ddy = isBig && mode === 'bp' ? -70 : dy;
       g.strokeText(tw[0], x + ddx, y + ddy); g.fillText(tw[0], x + ddx, y + ddy);
       if (!isBig) { g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fillStyle = '#8ea3be'; g.fill(); }
     });
@@ -398,22 +401,38 @@
   window.lonlat = (lon, lat) => P(lon, lat);
 
   // ---- betöltés folyamatjelzővel
+  const cache = {};
+  async function load(key) {
+    if (cache[key]) return cache[key];
+    const res = await fetch(DAYS[key], { cache: 'no-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const rd = res.body.getReader(), parts = []; let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (loadEl.isConnected) loadEl.textContent = 'Menetrend betöltése… ' + (got / 1048576).toFixed(1) + ' MB'; }
+    const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+    return (cache[key] = JSON.parse(new TextDecoder().decode(buf)));
+  }
+  async function useDay(key) {
+    day = key; D = await load(key);
+    prepare(); setMode(mode); sel = null;
+  }
   (async () => {
     try {
-      const res = await fetch('menetrend-animacio.json', { cache: 'no-cache' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const rd = res.body.getReader(), parts = []; let got = 0;
-      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; loadEl.textContent = 'Menetrend betöltése… ' + (got / 1048576).toFixed(1) + ' MB'; }
-      const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
-      D = JSON.parse(new TextDecoder().decode(buf));
-      loadEl.textContent = 'Menetek számítása…';
-      await new Promise(r => setTimeout(r, 20));
-      prepare(); setMode(mode); loadEl.remove();
+      await useDay(day);
+      loadEl.remove();
       slider.value = current; draw(current);
       window.ready = true;
-      if (!VIDEO) { bind(); requestAnimationFrame(tick); }
+      if (!VIDEO) {
+        bind(); requestAnimationFrame(tick);
+        const daySel = document.getElementById('day'); daySel.value = day;
+        daySel.addEventListener('change', async () => {
+          daySel.disabled = true;
+          try { await useDay(daySel.value); draw(current); } catch (e) { alertBox('Nem sikerült betölteni: ' + e.message); }
+          daySel.disabled = false;
+        });
+      }
     } catch (e) { loadEl.textContent = 'Nem sikerült betölteni a menetrendet (' + e.message + ').'; }
   })();
+  function alertBox(msg) { const d = document.createElement('div'); d.textContent = msg; d.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:8px 14px;border-radius:8px;z-index:9'; document.body.appendChild(d); setTimeout(() => d.remove(), 4000); }
 }
 </script>
 </body>
