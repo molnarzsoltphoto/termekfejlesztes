@@ -168,7 +168,7 @@ button,input,select,textarea{font-family:var(--font-sans)}button:focus-visible,i
     <p class="tagline">Utasélményt érintő szolgáltatásfejlesztési kezdeményezések nyomon követése: kerékpárszállítás, családbarát utazás, akadálymentesítés, utaskomfort és vendéglátás.</p>
     <div class="sync-status"><span class="sync-dot" id="syncDot"></span><span id="syncText">Kapcsolódás…</span></div>
     <div class="tally" id="tally"></div>
-    <nav class="mainnav"><a href="#">Szolgáltatások</a><a href="#riport">Havi riport</a></nav>
+    <nav class="mainnav"><a href="#">Szolgáltatások</a><a href="#riport">Havi riport</a><a href="#vonatok">Menetrend-animáció</a></nav>
   </div>
 </header>
 
@@ -191,6 +191,13 @@ button,input,select,textarea{font-family:var(--font-sans)}button:focus-visible,i
     <span class="riport-links"><a href="#">← Szolgáltatások</a><a href="havi-riport.html" target="_blank" rel="noopener">Megnyitás új lapon ↗</a><a href="riport-szerkeszto.html" target="_blank" rel="noopener" title="CSV betöltése és új havi-riport.html mentése">Adatfrissítés (szerkesztő) ↗</a></span>
   </div>
   <!-- Az iframe az első megnyitáskor töltődik be (a riport fájl ~5 MB) -->
+</section>
+
+<section id="vonatokView" class="riport-view" hidden>
+  <div class="riport-bar">
+    <span><strong>Menetrend-animáció</strong> · A belföldi menetrend vonatai egy munkanapon (ország / Budapest és környéke), vonatnemenként</span>
+    <span class="riport-links"><a href="#">← Szolgáltatások</a><a href="menetrend-animacio.html" target="_blank" rel="noopener">Megnyitás új lapon ↗</a></span>
+  </div>
 </section>
 </div>
 
@@ -489,12 +496,27 @@ function showRiport(){
     view.appendChild(f);
   }
 }
+function showVonatok(){
+  const view=document.getElementById('vonatokView');
+  view.hidden=false;
+  if(!document.getElementById('vonatokFrame')){
+    const f=document.createElement('iframe');
+    f.id='vonatokFrame'; f.className='riport-frame'; f.title='Menetrend-animáció'; f.src='menetrend-animacio.html';
+    view.appendChild(f);
+  }
+}
 function route(){
   const hash=location.hash;
   const toolbar=document.querySelector('.toolbar');
   const main=document.getElementById('main');
   const changed=hash!==lastHash; lastHash=hash;
   setNav();
+  document.getElementById('vonatokView').hidden=true;
+  if(hash==='#vonatok'){
+    toolbar.style.display='none'; main.hidden=true; document.getElementById('riportView').hidden=true; showVonatok();
+    if(changed){ const v=document.getElementById('vonatokView'); window.scrollTo({top:v.getBoundingClientRect().top+window.scrollY,behavior:'smooth'}); }
+    return;
+  }
   if(hash==='#riport'){
     toolbar.style.display='none'; main.hidden=true; showRiport();
     if(changed){ const v=document.getElementById('riportView'); window.scrollTo({top:v.getBoundingClientRect().top+window.scrollY,behavior:'smooth'}); }
