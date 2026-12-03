@@ -51,7 +51,7 @@
   const MAP = { x: 16, y: 16, w: 1300, h: 1048 };
   const PX = 1340, PW = W - PX - 18;
   const MODES = { hu: { b: null, kx: 47.2, r: 1.9, ri: 4.2, tw: 1.1 }, bp: { b: [18.28, 46.97, 20.17, 47.87], kx: 47.42, r: 2.6, ri: 5.5, tw: 1.6 }, city: { b: [18.91, 47.345, 19.34, 47.615], kx: 47.5, r: 2.6, ri: 5, tw: 1.4 } };
-  const FILES = [['R', 'menetrend-animacio.json'], ['B', 'menetrend-animacio-busz.json'], ['K', 'menetrend-animacio-bkk.json'], ['M', 'menetrend-animacio-metro.json']];
+  const FILES = [['R', 'menetrend-animacio.json'], ['B', 'menetrend-animacio-busz2.json'], ['K', 'menetrend-animacio-bkk.json'], ['M', 'menetrend-animacio-metro.json']];
   let D, DS = {}, TR = [], LINES = [], CATS = [], CC = {}, mode = ['bp', 'city'].includes(Q.get('mode')) ? Q.get('mode') : 'hu';
   let P, statCv, mapCv, mapDirty = true, ACT, ACTC, TOTC, LACT, SM, RANK, LMAX, ACTMAX, DEPALL, ARRALL;
   let current = Q.has('t') ? +Q.get('t') : 300, sel = null, shown = [];
