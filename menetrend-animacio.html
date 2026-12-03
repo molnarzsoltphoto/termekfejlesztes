@@ -25,7 +25,7 @@
 <body>
 <div id="wrap">
   <div id="ctl">
-    <select id="kind" aria-label="Közlekedési mód"><option value="vonat" selected>Vonatok</option><option value="busz">Buszok</option></select>
+    <select id="kind" aria-label="Közlekedési mód"><option value="vonat" selected>Vonatok</option><option value="busz">Buszok</option><option value="hev">HÉV</option></select>
     <select id="day" aria-label="Nap"><option value="1201">2026. dec. 1. (kedd)</option><option value="0726">2026. júl. 26. (vasárnap)</option></select>
     <select id="mode" aria-label="Nézet"><option value="hu">Ország</option><option value="bp">Budapest és környéke</option></select>
     <button id="play" type="button">⏸ Szünet</button>
@@ -424,7 +424,7 @@
       window.ready = true;
       if (!VIDEO) {
         bind(); requestAnimationFrame(tick);
-        document.getElementById('kind').addEventListener('change', e => { if (e.target.value === 'busz') location.href = 'menetrend-animacio-busz.html?mode=' + mode + '&t=' + Math.round(current); });
+        document.getElementById('kind').addEventListener('change', e => { const pg = { vonat: 'menetrend-animacio.html', busz: 'menetrend-animacio-busz.html', hev: 'menetrend-animacio-hev.html' }[e.target.value]; if (pg) location.href = pg + '?mode=' + mode + '&t=' + Math.round(current); });
         const daySel = document.getElementById('day'); daySel.value = day;
         daySel.addEventListener('change', async () => {
           daySel.disabled = true;
