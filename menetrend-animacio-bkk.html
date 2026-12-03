@@ -25,7 +25,7 @@
 <body>
 <div id="wrap">
   <div id="ctl">
-    <select id="kind" aria-label="Közlekedési mód"><option value="vonat">Vonatok</option><option value="busz">Buszok (MÁV-csoport)</option><option value="hev">HÉV</option><option value="bkk" selected>Budapest (BKK)</option></select>
+    <select id="kind" aria-label="Közlekedési mód"><option value="mind">Minden együtt</option><option value="vonat">Vonatok</option><option value="busz">Buszok (MÁV-csoport)</option><option value="hev">HÉV</option><option value="bkk" selected>Budapest (BKK)</option></select>
     <span class="lbl">2026. dec. 16. (szerda)</span>
     <select id="mode" aria-label="Nézet" hidden><option value="bp">Budapest</option></select>
     <button id="play" type="button">⏸ Szünet</button>
@@ -428,7 +428,7 @@
       window.ready = true;
       if (!VIDEO) {
         bind(); requestAnimationFrame(tick);
-        document.getElementById('kind').addEventListener('change', e => { const pg = { vonat: 'menetrend-animacio.html', busz: 'menetrend-animacio-busz.html', hev: 'menetrend-animacio-hev.html', bkk: 'menetrend-animacio-bkk.html' }[e.target.value]; if (pg) location.href = pg + (e.target.value === 'bkk' ? '?' : '?mode=' + (mode === 'hu' || mode === 'bp' ? mode : 'hu') + '&') + 't=' + Math.round(current); });
+        document.getElementById('kind').addEventListener('change', e => { const pg = { vonat: 'menetrend-animacio.html', busz: 'menetrend-animacio-busz.html', hev: 'menetrend-animacio-hev.html', bkk: 'menetrend-animacio-bkk.html', mind: 'menetrend-animacio-mind.html' }[e.target.value]; if (pg) location.href = pg + (e.target.value === 'bkk' ? '?' : '?mode=' + (mode === 'hu' || mode === 'bp' ? mode : 'hu') + '&') + 't=' + Math.round(current); });
       }
     } catch (e) { loadEl.textContent = 'Nem sikerült betölteni a menetrendet (' + e.message + ').'; }
   })();
