@@ -8022,6 +8022,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         if (!isX) throw new Error('A bisztró-adatot az eredeti Excel-munkafüzetként (.xlsx) várom.');
         var book = await readXlsx(bytes, false);
         var res = parseBistroBook(book);
+        res.loadedAt = new Date().toISOString().slice(0, 10);
+        res.file = file.name;
         state.bisz = res;
         dz.classList.add('loaded');
         statusEl.style.color = 'var(--emerald)';
@@ -10497,8 +10499,16 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     function numNameMap() {
       var occ = state.occ;
       if (occ._numName) return occ._numName;
-      var info = t4RouteInfo(occ), m = new Map();
+      // vonatszám → a legutóbbi (legkésőbbi napon látott, nem üres) vonatnév: átnevezés után ne a régi név
+      // döntse el, melyik vonatnévhez tartozik a vonatszám (menetrendszerűség, eltérések)
+      var info = t4RouteInfo(occ), m = new Map(), lastD = new Map(), R = occ.rowsFlat;
       occ.routes.forEach(function (rt, r) { if (info.kind[r] === 1 && !m.has(rt[0])) m.set(rt[0], rt[1]); });
+      for (var i = 0; i < occ.rowCount; i++) {
+        var off = i * STRIDE, r = R[off + 1], rt = occ.routes[r];
+        if (info.kind[r] !== 1 || !rt[1]) continue;
+        var d = R[off], ld = lastD.get(rt[0]);
+        if (ld === undefined || d > ld) { lastD.set(rt[0], d); m.set(rt[0], rt[1]); }
+      }
       occ._numName = m;
       return m;
     }
@@ -10553,8 +10563,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             var a = acc.get(nm) || [0, 0, 0];
             a[0] += v[1] * v[2]; a[1] += v[2]; a[2]++;
             acc.set(nm, a);
-            nw += v[2]; np += v[1] * v[2];
           }
+          // hálózat: minden helyjegyes vonatszám (név nélküliek is), ugyanúgy, mint a havi riport címlapján
+          if (nn.has(num)) { nw += v[2]; np += v[1] * v[2]; }
         });
         acc.forEach(function (a, nm) { names.get(nm).p[m] = { p: a[0] / a[1], n: a[2], w: a[1] }; });
         if (nw > 0) net.p[m] = { p: np / nw, w: nw };
@@ -11062,6 +11073,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     ];
     var AN_WD = ['hétfő', 'kedd', 'szerda', 'csütörtök', 'péntek', 'szombat', 'vasárnap'];
     var AN_WD_S = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'];
+    var BZ_MIN_TR = 100;   // ennél kevesebb bisztró-tranzakció a vizsgált időszakban: nincs penetráció / javaslat
     function anPct(v, d) { return fmtPct(v, d === undefined ? 1 : d); }
     function anChg(v) { return v === null || !Number.isFinite(v) ? '—' : (v >= 0 ? '+' : '−') + fmtDec(Math.abs(v), 1) + '%'; }
     function anPp(v) { return v === null || !Number.isFinite(v) ? '—' : (v >= 0 ? '+' : '−') + fmtDec(Math.abs(v), 1) + ' százalékpont'; }
@@ -11117,6 +11129,13 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var mask = new Uint8Array(occ.routes.length), any = false;
       occ.routes.forEach(function (rt, r) { if (nSet[rt[1]] && info.kind[r] === 1) { mask[r] = 1; any = true; } });
       if (!any) return null;
+      // Vonatszám szerinti kiegészítés: azok a vonatszámok, amelyek a vizsgált időszakban ezen a néven közlekedtek,
+      // más (vagy üres) névvel is beszámítanak – a vizsgált időszakban (pl. hibrid IC a szezonon kívül, név nélküli napok)
+      // és az előző évben is (átnevezett vonatok). Enélkül az előző évi bázis a névváltás miatt hiányos.
+      var numSet = {}, byNum = new Uint8Array(occ.routes.length);
+      for (var i0 = 0; i0 < occ.rowCount; i0++) { var o0 = i0 * STRIDE, r0 = R[o0 + 1]; if (mask[r0] && spec.dIn[R[o0]]) numSet[occ.routes[r0][0]] = 1; }
+      occ.routes.forEach(function (rt, r) { if (!mask[r] && numSet[rt[0]] && info.kind[r] === 1) { mask[r] = 1; byNum[r] = 1; } });
+      var runsByNum = 0, runsPyByNum = 0;
       var months = spec.months, mSet = {};
       months.forEach(function (m) { mSet[m] = 1; });
       var nM = mo.nM, M = { bk: new Float64Array(nM), cap: new Float64Array(nM), runs: new Float64Array(nM), bikeC: new Float64Array(nM), bikeB: new Float64Array(nM), bikeFull: new Float64Array(nM) };
@@ -11152,6 +11171,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         var full = R[off + 6] > 0 && R[off + 7] >= R[off + 6];
         if (full) M.bikeFull[mi] += 1;
         var wdi = occ.dateWd[d];
+        if (byNum[r]) { if (inP) runsByNum++; else if (inPy) runsPyByNum++; }
         if (inP) {
           runsP++; bkP += bk; capP += cap;
           wd[wdi].bk += bk; wd[wdi].cap += cap; wd[wdi].runs++;
@@ -11200,7 +11220,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             var worst = null;
             pm.forEach(function (m) {
               var by = state.punct.months[m].byNum;
-              Object.keys(by).forEach(function (num) { if (nSet[nn.get(num)] && by[num][1] !== null && by[num][2] >= 30 && (!worst || by[num][1] < worst.p)) worst = { num: num, p: by[num][1], m: m }; });
+              Object.keys(by).forEach(function (num) { if ((trains.has(num) || nSet[nn.get(num)]) && by[num][1] !== null && by[num][2] >= 30 && (!worst || by[num][1] < worst.p)) worst = { num: num, p: by[num][1], m: m }; });
             });
             if (pv !== null) pun = { p: 100 * pv, net: pn === null ? null : 100 * pn, months: pm, worst: worst, entry: e };
           }
@@ -11210,11 +11230,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var dl = Array.from(days.values()).map(function (x) { x.occ = x.cap ? x.bk / x.cap : 0; return x; });
       return {
         name: name, names: names, months: months, pms: pms, M: M, mo: mo, dy: DY, spec: spec, bzSpan: state.bisz && state.bisz.d0 ? [state.bisz.d0, state.bisz.last || '9999-12-31'] : null, trains: tl, days: dl, wd: wd, wdPy: wdPy,
-        runs: runsP, bk: bkP, cap: capP, occ: capP ? bkP / capP : 0, runsPy: runsPy, bkPy: bkPy, occPy: capPy ? bkPy / capPy : null,
+        runs: runsP, bk: bkP, cap: capP, occ: capP ? bkP / capP : 0, runsPy: runsPy, runsByNum: runsByNum, runsPyByNum: runsPyByNum, bkPy: bkPy, occPy: capPy ? bkPy / capPy : null,
         cls: AN_CLS.map(function (K) { return { k: K.k, label: K.label, color: K.color, seat: K.seat, bk: P[K.k][0], cap: P[K.k][1], occ: P[K.k][1] ? P[K.k][0] / P[K.k][1] : null, occPy: PY[K.k][1] ? PY[K.k][0] / PY[K.k][1] : null, runs: FULL[K.k][1], full: FULL[K.k][0] }; }).filter(function (c) { return c.cap > 0; }),
         bpr: bkP / runsP, bprPy: runsPy ? bkPy / runsPy : null, shift: shift,
         bike: bikeRunsP ? { runs: bikeRunsP, full: bikeFullP, occ: bikeC ? bikeB / bikeC : 0 } : null,
-        bz: bzPax ? { pen: 100 * bzTr / bzPax, tr: bzTr, rev: bzRev, net: netBz } : null, label: spec.label, kind: spec.kind, short: spec.short, per: spec.per,
+        // bisztró: kis mintára (néhány tranzakció egy-egy hibrid vagy ritka vonaton) nem számol penetrációt
+        bz: bzPax && bzTr >= BZ_MIN_TR ? { pen: 100 * bzTr / bzPax, tr: bzTr, rev: bzRev, net: netBz } : null, label: spec.label, kind: spec.kind, short: spec.short, per: spec.per,
         net: { occ: netOcc, bpr: netBpr, bprPy: netBprPy }, pun: pun
       };
     }
@@ -11231,6 +11252,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var top = mBk.slice().sort(function (a, b) { return b.bk / b.runs - a.bk / a.runs; }), lowM = top[top.length - 1], hiM = top[0];
       T.traffic = 'A ' + escHtml(A.name) + ' vonatok ' + perTxt + (A.per === 'D' ? ' napon ' : A.per === 'W' ? ' során ' : A.months.length === 1 ? ' hónapban ' : ' között ') + fmtInt(A.runs) + ' alkalommal közlekedtek, ' + fmtInt(A.bk) + ' helyjegyfoglalással, ami vonatonként átlagosan ' + fmtInt(A.bpr) + ' utas. ' +
         (yoy !== null ? (A.short ? 'Az előző év azonos hétnapjaihoz képest' : 'Az előző év azonos időszakához képest') + ' a vonatonkénti foglalás ' + anMore(yoy, 'magasabb', 'alacsonyabb') + (yoyBk !== null ? ', az összes foglalás ' + anMore(yoyBk) : '') + (A.runsPy && Math.abs(A.runs / A.runsPy - 1) >= 0.1 ? ' (a közlekedések száma ' + anMore(100 * (A.runs / A.runsPy - 1)) + ': ' + fmtInt(A.runs) + ' a korábbi ' + fmtInt(A.runsPy) + ' helyett – menetrend-változás vagy vonatpótlás)' : '') + (netYoy !== null ? '; a helyjegyes hálózat egészén ugyanez ' + anChg(netYoy) + ', vagyis a vonatnév ' + (Math.abs(yoy - netYoy) < 2 ? 'a hálózattal együtt mozgott' : (yoy > netYoy ? 'jobban teljesített a hálózatnál' : 'elmaradt a hálózattól')) : '') + '. ' : 'Előző évi összevetéshez nincs adat. ') +
+        (A.runsPy && A.runsPyByNum / A.runsPy >= 0.2 ? 'Az előző évi összevetés vonatszám alapján készült: az akkori közlekedések ' + anPct(100 * A.runsPyByNum / A.runsPy, 0) + '-a más néven (vagy név nélkül) szerepel az adatban. ' : '') +
+        (A.runs && A.runsByNum / A.runs >= 0.05 ? 'A vizsgált időszak közlekedéseinek ' + anPct(100 * A.runsByNum / A.runs, 0) + '-a az adatban más néven (vagy név nélkül) szerepel; ezeket vonatszám alapján számoltuk be. ' : '') +
         (!A.short && hiM && lowM && mBk.length >= 3 ? 'A legerősebb hónap ' + moLabelLong(hiM.m) + ' volt (Ø ' + fmtInt(hiM.bk / hiM.runs) + ' foglalt/vonat), a leggyengébb ' + moLabelLong(lowM.m) + ' (Ø ' + fmtInt(lowM.bk / lowM.runs) + ').' : '');
       if (yoy !== null) sum.push({ w: Math.abs(yoy) + 5, t: 'Kereslet: vonatonként ' + anChg(yoy) + ' az előző évhez képest' + (netYoy !== null ? ' (hálózat: ' + anChg(netYoy) + ')' : '') + '.' });
       // kihasználtság
@@ -12336,7 +12359,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           return '<tr><td>' + devTrainCell(t) + '</td><td class="num"><strong>' + fmtInt(t.cat['kevesebb jármű']) + '</strong></td><td class="num">' + fmtInt(t.cat['több jármű']) + '</td><td class="num">' + fmtInt(t.cat['egyéb']) + '</td><td>' + escHtml(devEvtOf(state.dev, topE[0])) + '</td>' +
             '<td class="num">' + (lo === null ? '—' : fmtOccPill(lo)) + '</td><td class="num">' + (oth ? fmtOccPill(100 * oth.occ) : '—') + '</td><td class="num">' + (t.lessOcc[1] ? fmtInt(t.lessHi) : '—') + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
-        '<div class="fc-small">Kihasználtság (' + capLbl('lbl') + '): a foglalási adat napi értéke az adott vonatszámra; csak helyjegyes vonatoknál. „≥90% kevesebb járművel”: napok, amikor a vonat kevesebb járművel közlekedett és legalább 90%-ig foglalt volt – ' + fmtInt(impact) + ' ilyen nap a vizsgált időszakban. A foglalási kapacitás a tervezett összeállítást tükrözheti, ezért a valós zsúfoltság ezeken a napokon nagyobb lehet.</div>';
+        '<div class="fc-small">Kihasználtság (' + capLbl('lbl') + '): a foglalási adat napi értéke az adott vonatszámra; csak helyjegyes vonatoknál. „≥90% kevesebb járművel”: közlekedések (vonat × nap), amikor a vonat kevesebb járművel közlekedett és legalább 90%-ig foglalt volt – ' + fmtInt(impact) + ' ilyen közlekedés a vizsgált időszakban. A foglalási kapacitás a tervezett összeállítást tükrözheti, ezért a valós zsúfoltság ezeken a napokon nagyobb lehet.</div>';
       // járműtípusok
       var vt = Array.from(A.veh.values()).sort(function (a, b) { return b.n - a.n; }).slice(0, EXPORT_FULL ? Infinity : 12);
       if (vt.length) h += '<h3 class="t4-h3">Hiányzó járművek típus szerint (kevesebb jármű)</h3><div class="table-wrap"><table class="data-table t4-only dev-veh"><thead><tr><th>Járműtípus (ahogy a kimutatásban szerepel)</th><th class="num">Hiányzó jármű (db)</th><th class="num">Érintett vonatszám</th></tr></thead><tbody>' +
@@ -12354,11 +12377,20 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var nums = new Set(A.trains.map(function (t) { return t.num; }));
       var occ = state.occ, inP = new Set(), inPy = new Set();
       for (var d = 0; d < occ.dates.length; d++) { if (spec.dIn[d]) inP.add(occ.dates[d]); else if (spec.dPy[d]) inPy.add(occ.dates[d]); }
-      var R = devAgg(function (ds) { return inP.has(ds); }, function (n) { return nums.has(n); }, true);
-      var P = devAgg(function (ds) { return inPy.has(ds); }, function (n) { return nums.has(n); }, false);
+      // vonatszám-egyeztetés formátumtól függetlenül („EC 143”, „0143”, „143 ” → „143”)
+      var numKey = function (n) { var s = String(n).replace(/\D+/g, '').replace(/^0+(?=\d)/, ''); return s || String(n).trim(); };
+      var numsK = new Set(); nums.forEach(function (n) { numsK.add(numKey(n)); });
+      var nOkK = function (n) { return nums.has(n) || numsK.has(numKey(n)); };
+      var R = devAgg(function (ds) { return inP.has(ds); }, nOkK, true);
+      var P = devAgg(function (ds) { return inPy.has(ds); }, nOkK, false);
       if (!R.n && !P.n) return { n: 0, nPy: 0, text: 'A vizsgált időszakban nem volt összeállítási eltérés a ' + escHtml(A.name) + ' vonatainál.', svg: '' };
-      var less = R.cat['kevesebb jármű'], more = R.cat['több jármű'], oth = R.cat['egyéb'];
+      // Ha az időszakban egyetlen sor sincs, de előző évben sok volt, az szinte biztosan adathiány (a betöltött
+      // eltérés-fájl nem tartalmazza ezeket a vonatszámokat), nem javulás – így is jelezzük, nem 0-ként.
+      if (!R.n && P.n >= 5) return { n: 0, nPy: P.n, missing: true, text: 'A betöltött összeállítási eltérés-adatban a vizsgált időszakra egyetlen sor sincs a ' + escHtml(A.name) + ' vonatszámaira, holott az előző év azonos időszakában ' + fmtInt(P.n) + ' eltérés volt. Ez valószínűleg adathiány (a fájl nem tartalmazza ezeket a vonatokat), nem javulás – az eltérés-fájl ellenőrzendő.', svg: '' };
+      var less = R.cat['kevesebb jármű'], more = R.cat['több jármű'], oth = R.cat['egyéb'], lessPy = P.cat['kevesebb jármű'];
       var ev = Array.from(R.evt.values()).sort(function (a, b) { return b.n - a.n; });
+      // a „kevesebb jármű” leggyakoribb oka (a javaslathoz) – nem az összes eltérésé
+      var evLess = ev.filter(function (e) { return e.cat === 'kevesebb jármű'; });
       var tl = Array.from(R.trains.values()).sort(function (a, b) { return b.cat['kevesebb jármű'] - a.cat['kevesebb jármű'] || b.n - a.n; });
       var lB = 0, lC = 0, lHi = 0, oB = 0, oC = 0;
       tl.forEach(function (t) {
@@ -12374,7 +12406,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         fmtInt(less) + ' alkalommal kevesebb járművel (a közlekedések ' + fmtPct(runs ? 100 * less / runs : 0, 1) + '-ában), ' + fmtInt(more) + ' alkalommal több járművel, ' + fmtInt(oth) + ' egyéb. ' +
         (ev.length ? 'Leggyakoribb ok: ' + escHtml(ev[0].text) + ' (' + fmtInt(ev[0].n) + ')' + (ev[1] ? ', majd ' + escHtml(ev[1].text) + ' (' + fmtInt(ev[1].n) + ')' : '') + '. ' : '') +
         (tl.length && tl[0].cat['kevesebb jármű'] ? 'Vonatonként a legtöbb kevesebb járműves közlekedés: ' + tl.slice(0, 4).filter(function (t) { return t.cat['kevesebb jármű']; }).map(function (t) { return escHtml(t.num) + ' (' + t.cat['kevesebb jármű'] + ')'; }).join(', ') + '. ' : '') +
-        (lessOcc !== null ? 'Kevesebb járművel a kihasználtság ' + fmtPct(lessOcc, 1) + (othOcc !== null ? ' volt, a többi napon ' + fmtPct(othOcc, 1) : '') + '; ' + fmtInt(lHi) + ' napon a kevesebb járműves vonat legalább 90%-ig foglalt volt.' : '');
+        (lessOcc !== null ? 'Kevesebb járművel a kihasználtság ' + fmtPct(lessOcc, 1) + (othOcc !== null ? ' volt, a többi napon ' + fmtPct(othOcc, 1) : '') + '; ' + fmtInt(lHi) + ' alkalommal a kevesebb járművel közlekedő vonat legalább 90%-ig foglalt volt.' : '');
       var W = 860, H = 200, ml = 70, mr = 60, rows = tl.slice(0, 10), rowH = 18, Hh = 26 + rows.length * rowH;
       var mx = Math.max(1, Math.max.apply(null, rows.map(function (t) { return t.n; })));
       var g = '';
@@ -12385,7 +12417,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         g += '<text x="' + (x + 4).toFixed(1) + '" y="' + (y + 12) + '" font-size="11" fill="#334155">' + t.n + '</text>';
       });
       g += '<text x="' + ml + '" y="10" font-size="11" fill="#475569">eltérések vonatszámonként (kevesebb / több / egyéb)</text>';
-      return { n: R.n, nPy: P.n, more: more, oth: oth, runs: runs, top: ev[0] || null, tl: tl, less: less, lessShare: runs ? less / runs : 0, lessOcc: lessOcc, othOcc: othOcc, lHi: lHi, text: txt, svg: rows.length ? '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + Hh + '" width="100%" xmlns="http://www.w3.org/2000/svg">' + g + '</svg>' : '' };
+      return { n: R.n, nPy: P.n, lessPy: lessPy, more: more, oth: oth, runs: runs, top: ev[0] || null, topLess: evLess[0] || null, tl: tl, less: less, lessShare: runs ? less / runs : 0, lessOcc: lessOcc, othOcc: othOcc, lHi: lHi, text: txt, svg: rows.length ? '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + Hh + '" width="100%" xmlns="http://www.w3.org/2000/svg">' + g + '</svg>' : '' };
     }
 
     /* ---- 1. fül: oszlop ---- */
@@ -12406,12 +12438,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     // A vonatnév-elemzés szövegeinek kiegészítése (összefoglaló, javaslatok) és a KPI-kártya
     function devApplyText(T, DV, A) {
       if (!DV) return;
+      if (DV.missing) { T.sum.push('Összeállítás: az eltérés-adat erre az időszakra hiányzik (előző év: ' + fmtInt(DV.nPy) + ' eltérés) – ellenőrzendő.'); return; }
       if (DV.n) {
         T.sum.push('Összeállítás: ' + fmtInt(DV.n) + ' eltérés, ebből ' + fmtInt(DV.less) + ' kevesebb járművel (a közlekedések ' + fmtPct(100 * DV.lessShare, 1) + '-a)' + (DV.nPy ? '; előző év: ' + fmtInt(DV.nPy) : '') + '.');
         var r = [];
-        if (DV.lessShare >= 0.05 && DV.less >= 5) r.push('Összeállítás: a közlekedések ' + fmtPct(100 * DV.lessShare, 0) + '-ában kevesebb járművel közlekedett' + (DV.top ? ' (fő ok: ' + escHtml(DV.top.text.toLowerCase()) + ')' : '') + ' – jármű-tartalék, fordaterv vagy karbantartási ütemezés vizsgálata ezen a vonalon.');
-        if (DV.lHi >= 3) r.push('Zsúfoltság kevesebb kocsival: ' + fmtInt(DV.lHi) + ' napon a kevesebb járművel közlekedő vonat legalább 90%-ig foglalt volt – ezeknél a vonatoknál elsőbbséget érdemes adni a teljes összeállításnak, vagy a helyjegykontingenst a tényleges összeállításhoz igazítani.');
-        if (DV.nPy && DV.n > 1.3 * DV.nPy && DV.n >= 10) r.push('Romló összeállítási fegyelem: ' + fmtInt(DV.n) + ' eltérés az előző évi ' + fmtInt(DV.nPy) + ' helyett (' + fmtSigned(100 * (DV.n / DV.nPy - 1), 0, '%') + ').');
+        if (DV.lessShare >= 0.05 && DV.less >= 5) r.push('Összeállítás: a közlekedések ' + fmtPct(100 * DV.lessShare, 0) + '-ában kevesebb járművel közlekedett' + (DV.topLess ? ' (fő ok: ' + escHtml(DV.topLess.text.toLowerCase()) + ')' : '') + ' – jármű-tartalék, fordaterv vagy karbantartási ütemezés vizsgálata ezen a vonalon.');
+        if (DV.lHi >= 3) r.push('Zsúfoltság kevesebb kocsival: ' + fmtInt(DV.lHi) + ' alkalommal a kevesebb járművel közlekedő vonat legalább 90%-ig foglalt volt – ezeknél a vonatoknál elsőbbséget érdemes adni a teljes összeállításnak, vagy a helyjegykontingenst a tényleges összeállításhoz igazítani.');
+        // csak a kevesebb járműves közlekedés számít romlásnak; az erősítés és a kocsitovábbítás (több jármű) nem
+        if (DV.lessPy && DV.less > 1.3 * DV.lessPy && DV.less >= 10) r.push('Romló összeállítás: ' + fmtInt(DV.less) + ' kevesebb járműves közlekedés az előző évi ' + fmtInt(DV.lessPy) + ' helyett (' + fmtSigned(100 * (DV.less / DV.lessPy - 1), 0, '%') + ').');
         if (r.length) {
           var gen = T.rec.length === 1 && /^Nincs beavatkozást/.test(T.rec[0]);
           T.rec = (gen ? [] : T.rec).concat(r);
@@ -12420,6 +12454,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     }
     function devKpi(DV) {
       if (!DV || (!DV.n && !DV.nPy)) return '';
+      if (DV.missing) return '<div><span>Összeállítási eltérés</span><strong>—</strong><em>nincs adat • előző év: ' + fmtInt(DV.nPy) + '</em></div>';
       return '<div><span>Összeállítási eltérés</span><strong>' + fmtInt(DV.n) + '</strong><em>' + fmtInt(DV.less || 0) + ' kevesebb jármű' + (DV.runs ? ' (' + fmtPct(100 * DV.lessShare, 1) + ')' : '') + (DV.nPy ? ' • előző év: ' + fmtInt(DV.nPy) : '') + '</em></div>';
     }
     // 1. fül, járatonkénti táblázat: eltérések száma vonatszámonként a szűrt időszakban
@@ -12725,12 +12760,15 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         nums.forEach(function (n) {
           var f = bz.byNum[n];
           if (!f) return;
-          var has = new Set();
+          var has = new Set(), serving = false;
           for (var k = 0; k < f.length; k += 3) {
             var mk = new Date(base + f[k] * 86400000).toISOString().slice(0, 7);
-            if (mSet[mk]) { rc += f[k + 1]; tc += f[k + 2]; if (f[k + 1] > 0) { has.add(f[k]); revDay.set(f[k], (revDay.get(f[k]) || 0) + f[k + 1]); } }
-            if (prev[mk]) { rp += f[k + 1]; tp += f[k + 2]; }
+            if (mSet[mk]) { rc += f[k + 1]; tc += f[k + 2]; if (f[k + 1] > 0) { has.add(f[k]); serving = true; revDay.set(f[k], (revDay.get(f[k]) || 0) + f[k + 1]); } }
+            if (prev[mk]) { rp += f[k + 1]; tp += f[k + 2]; if (f[k + 1] > 0) serving = true; }
           }
+          // csak a bisztrós vonatszámok számítanak a „bevétel nélkül” nevezőjébe: amelyeknek a választott vagy az
+          // előző hónapban volt bevétele (szezonon kívül bisztró nélkül közlekedő vonat ne torzítsa az arányt)
+          if (!serving) return;
           (runDays.get(n) || new Set()).forEach(function (di) {
             var ds = occ.dates[di];
             if (ds < bz.d0 || ds > lastStr) return;
@@ -12828,7 +12866,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var hybNames = H.items.length ? Array.from(X.names) : HYB_ALWAYS.concat(HYB_OFFSEASON);
       host.innerHTML = '<div class="card"><div class="card-header"><div><h2 class="card-title" id="hr-title">Havi riport – ' + escHtml(title) + '</h2><div class="card-subtitle" id="hr-sub">' + escHtml(scope) + ' • ' + fmtInt(X.nums.size) + ' vonatszám • ' + C.days.size + ' nap • összevetés: előző év azonos hónapjai</div></div></div>' +
         '<div id="hr-kpis" class="kpi-grid hr-kpis">' + k + '</div>' + hybNote(hybNames, X.whole) +
-        '<div class="fc-small" style="margin-top:8px;">Foglaltság és kapacitás: helyjegyes foglalási adat (' + capLbl('lbl') + '; a fejléc kapcsolójával állítható). Az osztályonkénti és a kerékpárhely-kihasználtság a foglalás és a kapacitás hányadosa. Menetrendszerűség: a menetrendszerűségi kimutatás vonatszámonkénti értéke, utasszámmal súlyozva. Bisztró: a bisztró-munkafüzet napi bevétele a választott vonatszámokra. Bevétel nélkül közlekedett vonatok: a bisztró-adattal rendelkező vonatszámok közlekedései (vonat × nap, a foglalási adat szerint), amelyeken nem volt bisztró-bevétel – ez azt is jelentheti, hogy aznap nem volt bisztró a vonaton.</div></div><div id="hr-an"></div>';
+        '<div class="fc-small" style="margin-top:8px;">Foglaltság és kapacitás: helyjegyes foglalási adat (' + capLbl('lbl') + '; a fejléc kapcsolójával állítható). Az osztályonkénti és a kerékpárhely-kihasználtság a foglalás és a kapacitás hányadosa. Menetrendszerűség: a menetrendszerűségi kimutatás vonatszámonkénti értéke, utasszámmal súlyozva. Bisztró: a bisztró-munkafüzet napi bevétele a választott vonatszámokra' + (state.bisz && state.bisz.d0 ? ' (betöltött munkafüzet: ' + state.bisz.d0.replace(/-/g, '.') + '. – ' + (state.bisz.last || '').replace(/-/g, '.') + '., ' + fmtInt(Object.keys(state.bisz.byNum || {}).length) + ' vonatszám' + (state.bisz.loadedAt ? ', betöltve: ' + state.bisz.loadedAt.replace(/-/g, '.') + '.' : '') + '; ha a munkafüzet bővül, az előző havi érték is változik)' : '') + '. Bevétel nélkül közlekedett vonatok: azoknak a vonatszámoknak a közlekedései (vonat × nap, a foglalási adat szerint), amelyeknek a választott vagy az előző hónapban volt bisztró-bevétele, de az adott napon nem – ez azt is jelentheti, hogy aznap nem volt bisztró a vonaton.</div></div><div id="hr-an"></div>';
       renderHrAn();
     }
     function bindHrCtl() {
