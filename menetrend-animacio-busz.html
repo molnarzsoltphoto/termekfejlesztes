@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menetrend-animáció – autóbuszok (MÁV-csoport)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070f1a; color: #e2e8f0; font-family: Roboto, "Segoe UI", system-ui, sans-serif; }
+  #wrap { position: relative; min-height: 100%; display: flex; flex-direction: column; align-items: center; }
+  #stage { display: block; background: #0d1b2e; box-shadow: 0 10px 40px rgba(0,0,0,.5); touch-action: none; }
+  #ctl { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #0d1b2e; border-radius: 10px; margin: 8px 0; flex-wrap: wrap; justify-content: center; max-width: 1900px; }
+  #ctl button, #ctl select { background: #16294a; color: #e2e8f0; border: 1px solid #2a4370; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; min-height: 34px; }
+  #ctl button:hover { background: #1d3561; }
+  #ctl button:focus-visible, #ctl select:focus-visible, #ctl input:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
+  #ctl input[type=range] { width: min(420px, 60vw); accent-color: #fbbf24; }
+  #ctl .lbl { font-size: 13px; color: #9fb3c8; }
+  #ctl .sep { width: 1px; height: 26px; background: #2a4370; }
+  #load { position: absolute; top: 40%; left: 0; right: 0; text-align: center; color: #9fb3c8; font-size: 16px; }
+  #tip { position: fixed; pointer-events: none; background: rgba(8,16,30,.95); border: 1px solid #2a4370; border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.4; display: none; max-width: 320px; z-index: 5; }
+  #tip b { color: #fbbf24; }
+  body.video #ctl, body.video #tip, body.video #load { display: none !important; }
+  body.video #wrap { display: block; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="ctl">
+    <select id="kind" aria-label="Közlekedési mód"><option value="vonat">Vonatok</option><option value="busz" selected>Buszok</option></select>
+    <span class="lbl">2027. jan. 13. (szerda)</span>
+    <select id="mode" aria-label="Nézet"><option value="hu">Ország</option><option value="bp">Budapest és környéke</option></select>
+    <button id="play" type="button">⏸ Szünet</button>
+    <select id="speed" aria-label="Sebesség"><option value="2">2 perc / mp</option><option value="5">5 perc / mp</option><option value="10" selected>10 perc / mp</option><option value="20">20 perc / mp</option></select>
+    <input id="slider" type="range" min="0" max="1440" step="0.5" value="300" aria-label="Időpont">
+    <span class="sep"></span>
+    <button id="zin" type="button" aria-label="Nagyítás">＋</button>
+    <button id="zout" type="button" aria-label="Kicsinyítés">－</button>
+    <button id="zreset" type="button">Teljes nézet</button>
+    <span class="lbl">Görgetés: nagyítás • húzás: mozgatás • kattintás: járat adatai</span>
+  </div>
+  <canvas id="stage" width="1920" height="1080"></canvas>
+  <div id="load">Autóbusz-menetrend betöltése…</div>
+</div>
+<div id="tip"></div>
+<script>
+{
+  'use strict';
+  const W = 1920, H = 1080, Q = new URLSearchParams(location.search), VIDEO = Q.has('video');
+  if (VIDEO) document.body.classList.add('video');
+  const cv = document.getElementById('stage'), ctx = cv.getContext('2d');
+  const T0 = 0, T1 = 1440;
+  const MAP = { x: 16, y: 16, w: 1300, h: 1048 };
+  const PX = 1340, PW = W - PX - 18;
+  const MODES = { hu: { b: null, kx: 47.2, r: 2.6, ri: 2.6, tw: 1.4 }, bp: { b: [18.28, 46.97, 20.17, 47.87], kx: 47.42, r: 4, ri: 4, tw: 2 } };
+  const DAYS = { '0113': 'menetrend-animacio-busz.json' };
+  let day = '0113';
+  let D, TR = [], LINES = [], CATS = [], CC = {}, mode = Q.get('mode') === 'bp' ? 'bp' : 'hu';
+  let P, statCv, mapCv, mapDirty = true, ACT, ACTC, TOTC, LACT, SM, RANK, LMAX, ACTMAX, DEPALL, ARRALL;
+  let current = Q.has('t') ? +Q.get('t') : 300, sel = null, shown = [];
+  let Z = 1, TX = 0, TY = 0;   // nézet: képernyő = világ * Z + T
+  const loadEl = document.getElementById('load');
+
+  function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  function hm(m) { m = Math.floor(m + 1e-6); if (m === 1440) return '24:00'; const h = Math.floor(m / 60) % 24, mm = ((m % 60) + 60) % 60; return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm; }
+  function count(arr, tm) { let c = 0; for (const v of arr) if (v <= tm) c++; return c; }
+  function km(a, b) { const k = Math.cos(47.2 * Math.PI / 180); return Math.hypot((a[0] - b[0]) * k * 111.2, (a[1] - b[1]) * 111.2); }
+  const sx = x => x * Z + TX, sy = y => y * Z + TY;
+
+  // ---- adat előkészítése
+  function prepare() {
+    CC = {}; CATS = D.cats.map(c => ({ id: c[0], name: c[1], color: c[2] })); CATS.forEach(c => { CC[c.id] = c; });
+    LINES = D.lines.map(l => ({ id: l[0], name: l[1], ab: l[1].replace('Szabolcs-Szatmár-Bereg', 'SzSzB').replace('Borsod-Abaúj-Zemplén', 'BAZ').replace('Jász-Nagykun-Szolnok', 'JNSz').replace('Győr-Moson-Sopron', 'GyMS').replace('Komárom-Esztergom', 'KE').replace('Csongrád-Csanád', 'CsCs').replace('Hajdú-Bihar', 'HB').replace('Bács-Kiskun', 'BK').slice(0, 5) }));
+    TR = D.tr.map(r => {
+      const t = { n: r[0], c: r[1], lab: '', line: LINES[r[3]].id, ev: [], ll: [], t: [] };
+      let prev = null;
+      for (let i = 0; i < r[4].length; i += 3) {
+        const st = D.st[r[4][i]], a = prev === null ? r[4][i + 1] : prev + r[4][i + 1], d = a + r[4][i + 2];
+        t.ev.push([st[0], a, d]); t.ll.push([st[1], st[2]]); t.t.push(a);
+        if (d > a) { t.ll.push([st[1], st[2]]); t.t.push(d); }
+        prev = d;
+      }
+      t.t0 = t.t[0]; t.t1 = t.t[t.t.length - 1];
+      t.col = CC[t.c].color; t.ring = false; t.trail = t.col;
+      return t;
+    });
+  }
+  function posAt(t, tm) {
+    const a = t.t, n = a.length;
+    if (tm < a[0] || tm > a[n - 1]) return null;
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m] <= tm) lo = m; else hi = m; }
+    const d = a[hi] - a[lo], f = d > 0 ? (tm - a[lo]) / d : 0;
+    return [t.xy[lo][0] + (t.xy[hi][0] - t.xy[lo][0]) * f, t.xy[lo][1] + (t.xy[hi][1] - t.xy[lo][1]) * f];
+  }
+  function inMap(p) { return p[0] >= MAP.x && p[0] <= MAP.x + MAP.w && p[1] >= MAP.y && p[1] <= MAP.y + MAP.h; }
+
+  // ---- nézet (vetület, számlálók)
+  function setMode(m) {
+    mode = m; const M = MODES[m], b = M.b || D.base.b, kx = Math.cos(M.kx * Math.PI / 180);
+    const sc = Math.min(MAP.w / ((b[2] - b[0]) * kx), MAP.h / (b[3] - b[1]));
+    const ox = MAP.x + (MAP.w - (b[2] - b[0]) * kx * sc) / 2, oy = MAP.y + (MAP.h - (b[3] - b[1]) * sc) / 2;
+    P = (lon, lat) => [ox + (lon - b[0]) * kx * sc, oy + (b[3] - lat) * sc];
+    TR.forEach(t => { t.xy = t.ll.map(p => P(p[0], p[1])); });
+    D.st.forEach(s => { s.xy = P(s[1], s[2]); });
+    const N = T1 - T0 + 1;
+    ACT = new Array(N).fill(0); ACTC = {}; TOTC = {}; LACT = {};
+    CATS.forEach(c => { ACTC[c.id] = new Array(N).fill(0); TOTC[c.id] = 0; });
+    LINES.forEach(l => { LACT[l.id] = new Array(N).fill(0); });
+    DEPALL = []; ARRALL = [];
+    TR.forEach(t => {
+      let seen = false;
+      for (let m = Math.max(T0, Math.ceil(t.t0)); m <= Math.min(T1, Math.floor(t.t1)); m++) {
+        const p = posAt(t, m); if (!p || !inMap(p)) continue;
+        ACT[m - T0]++; ACTC[t.c][m - T0]++; LACT[t.line][m - T0]++; seen = true;
+      }
+      if (seen) TOTC[t.c]++;
+      const f = t.ev[0], l = t.ev[t.ev.length - 1];
+      if (f[2] >= T0 && f[2] <= T1 && inMap(t.xy[0])) DEPALL.push(f[2]);
+      if (l[1] >= T0 && l[1] <= T1 && inMap(t.xy[t.xy.length - 1])) ARRALL.push(l[1]);
+    });
+    ACTMAX = Math.max(...ACT);
+    SM = {}; LMAX = 1;
+    LINES.forEach(l => {
+      const a = LACT[l.id], o = new Array(N); let s = 0;
+      for (let j = 0; j < N; j++) { s += a[j]; if (j > 10) s -= a[j - 11]; o[j] = s / Math.min(j + 1, 11); }
+      SM[l.id] = o; for (const v of o) if (v > LMAX) LMAX = v;
+    });
+    RANK = [];
+    const idx = LINES.map((l, i) => i);
+    for (let j = 0; j < N; j++) {
+      const ord = idx.slice().sort((x, y) => (SM[LINES[y].id][j] - SM[LINES[x].id][j]) || (x - y));
+      const rk = new Array(LINES.length); ord.forEach((li, r) => { rk[li] = r; }); RANK.push(rk);
+    }
+    Z = 1; TX = 0; TY = 0; sel = null;
+    drawStatic(); mapDirty = true;
+  }
+
+  // ---- nagyítás / mozgatás
+  function clampView() {
+    Z = Math.max(1, Math.min(40, Z));
+    const minTX = MAP.x + MAP.w - (MAP.x + MAP.w) * Z, maxTX = MAP.x - MAP.x * Z;
+    const minTY = MAP.y + MAP.h - (MAP.y + MAP.h) * Z, maxTY = MAP.y - MAP.y * Z;
+    TX = Math.max(minTX, Math.min(maxTX, TX)); TY = Math.max(minTY, Math.min(maxTY, TY));
+    mapDirty = true;
+  }
+  function zoomAt(px, py, f) { const nz = Math.max(1, Math.min(40, Z * f)); TX = px - (px - TX) * nz / Z; TY = py - (py - TY) * nz / Z; Z = nz; clampView(); }
+
+  // ---- statikus rétegek
+  function path(g, pts, close) { g.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1]); const x = sx(q[0]), y = sy(q[1]); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); if (close) g.closePath(); }
+  function drawStatic() {
+    statCv = document.createElement('canvas'); statCv.width = W; statCv.height = H;
+    const g = statCv.getContext('2d');
+    g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, W, H);
+    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = '800 30px Roboto, sans-serif';
+    g.fillText(mode === 'bp' ? 'Budapest és környéke – autóbuszok' : 'Autóbusz-forgalom Magyarországon', PX, 54);
+    g.fillStyle = '#9fb3c8'; g.font = '400 18px Roboto, sans-serif';
+    g.fillText('MÁV-csoport járatai • ' + D.day.replace('január', 'jan.') + ', teljes nap', PX, 84);
+    g.fillStyle = '#c7d6ea'; g.font = '600 20px Roboto, sans-serif';
+    g.fillText(mode === 'bp' ? 'Úton lévő buszok a térképen' : 'Úton lévő buszok', PX, 424);
+    g.fillText('Járattípusok', PX, 628);
+    g.fillText('Legforgalmasabb megyék', PX, 838);
+    g.textAlign = 'right'; g.fillStyle = '#6f86a6'; g.font = '400 14px Roboto, sans-serif';
+    g.fillText('most úton • a nap során', PX + PW, 628);
+    g.fillText('úton lévő buszok (indulási megye), 10 perces átlag', PX + PW, 838);
+  }
+  function drawMapLayer() {
+    mapCv = mapCv || document.createElement('canvas'); mapCv.width = W; mapCv.height = H;
+    const g = mapCv.getContext('2d'), B = D.base, zs = Math.min(2.4, Math.sqrt(Z));
+    g.clearRect(0, 0, W, H);
+    g.save(); rr(g, MAP.x, MAP.y, MAP.w, MAP.h, 16); g.fillStyle = '#0a1524'; g.fill(); g.clip();
+    path(g, B.hu, true); g.fillStyle = '#0e1d31'; g.fill();
+    g.lineWidth = (mode === 'bp' ? 0.8 : 0.5) * Math.min(1.6, zs); g.strokeStyle = mode === 'bp' || Z > 2 ? '#1b2c45' : '#16263c';
+    B.poly.forEach(r => { path(g, r, true); g.stroke(); });
+    path(g, B.bp, true); g.fillStyle = 'rgba(56,97,160,.16)'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#30507e'; g.stroke();
+    path(g, B.hu, true); g.lineWidth = 1.6; g.strokeStyle = '#3a5376'; g.stroke();
+    g.lineWidth = (mode === 'bp' ? 1.8 : 1.3) * zs; g.strokeStyle = '#33465f'; g.lineCap = 'round'; g.lineJoin = 'round';
+    B.rail.forEach(l => { path(g, l); g.stroke(); });
+    // állomásnevek nagyításkor
+    const eff = Z * (mode === 'bp' ? 3 : 1);
+    if (eff >= 5) {
+      g.font = '400 ' + (eff >= 9 ? 14 : 12) + 'px Roboto, sans-serif'; g.textAlign = 'left';
+      D.st.forEach(s => {
+        const x = sx(s.xy[0]), y = sy(s.xy[1]);
+        if (x < MAP.x || x > MAP.x + MAP.w || y < MAP.y || y > MAP.y + MAP.h) return;
+        g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fillStyle = '#6f86a6'; g.fill();
+        g.fillStyle = '#7d93b0'; g.fillText(s[0], x + 5, y - 4);
+      });
+    }
+    g.restore();
+    g.textAlign = 'right'; g.font = '400 13px Roboto, sans-serif'; g.fillStyle = '#5d7391';
+    g.fillText('Vasútvonalak (háttér): OpenStreetMap • Településhatárok', MAP.x + MAP.w - 12, MAP.y + MAP.h - 10);
+    g.textAlign = 'left';
+    g.fillText('Forrás: ' + D.valid + ' • megállóközi egyenes szakaszok • BKK nélkül', MAP.x + 12, MAP.y + MAP.h - 10);
+    if (Z > 1.01) { g.textAlign = 'right'; g.fillStyle = '#9fb3c8'; g.font = '600 15px Roboto, sans-serif'; g.fillText(Z.toFixed(1).replace('.', ',') + '× nagyítás', MAP.x + MAP.w - 12, MAP.y + 26); }
+    mapDirty = false;
+  }
+  function drawTowns(g) {
+    const big = mode === 'bp' ? 24 : 20, small = mode === 'bp' ? 16 : 14;
+    const list = (mode === 'bp' ? D.townsBp : D.towns).slice();
+    if (mode === 'hu' && Z >= 2.2) { const have = new Set(list.map(t => t[0])); D.townsBp.forEach(t => { if (!have.has(t[0])) list.push(t); }); }
+    if (Z * (mode === 'bp' ? 3 : 1) >= 5) return; // ekkor az állomásnevek látszanak
+    list.forEach(tw => {
+      const q = P(tw[1], tw[2]), x = sx(q[0]), y = sy(q[1]), isBig = tw[3];
+      if (x < MAP.x || x > MAP.x + MAP.w || y < MAP.y || y > MAP.y + MAP.h) return;
+      g.font = (isBig ? '700 ' + big + 'px ' : '500 ' + small + 'px ') + 'Roboto, sans-serif';
+      g.fillStyle = isBig ? '#c7d6ea' : '#8ea3be'; g.strokeStyle = '#0a1524'; g.lineWidth = 4;
+      const dx = tw[4], dy = tw[5]; g.textAlign = dx < 0 ? 'right' : 'left';
+      const ddx = isBig && mode === 'bp' ? -40 : dx, ddy = isBig && mode === 'bp' ? -70 : dy;
+      g.strokeText(tw[0], x + ddx, y + ddy); g.fillText(tw[0], x + ddx, y + ddy);
+      if (!isBig) { g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fillStyle = '#8ea3be'; g.fill(); }
+    });
+  }
+  function dot(g, x, y, t, big, rscale) {
+    const M = MODES[mode], k = rscale || 1;
+    g.beginPath(); g.arc(x, y, (big ? M.r + 4 : (t.ring ? M.ri : M.r)) * k, 0, 7);
+    g.fillStyle = t.col; g.fill();
+    g.lineWidth = big ? 2.5 : (t.ring ? 1.8 : 1.3); g.strokeStyle = big || t.ring ? '#e8eef7' : '#0a1524'; g.stroke();
+  }
+
+  function draw(tm) {
+    current = tm;
+    if (mapDirty) drawMapLayer();
+    ctx.drawImage(statCv, 0, 0); ctx.drawImage(mapCv, 0, 0);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#fbbf24'; ctx.font = '800 76px Roboto, sans-serif';
+    ctx.fillText(hm(tm), PX - 3, 172);
+    // vonatok
+    const zs = Math.min(1.9, Math.pow(Z, 0.35));
+    ctx.save(); rr(ctx, MAP.x, MAP.y, MAP.w, MAP.h, 16); ctx.clip();
+    shown = []; let onMap = 0; const perCat = {};
+    for (const t of TR) {
+      if (tm < t.t0 || tm > t.t1) continue;
+      const p = posAt(t, tm); if (!p) continue;
+      if (inMap(p)) { onMap++; perCat[t.c] = (perCat[t.c] || 0) + 1; }
+      const x = sx(p[0]), y = sy(p[1]);
+      if (x < MAP.x - 30 || x > MAP.x + MAP.w + 30 || y < MAP.y - 30 || y > MAP.y + MAP.h + 30) continue;
+      ctx.beginPath(); let first = true;
+      for (let k = 8; k >= 0; k--) { const q = posAt(t, Math.max(t.t0, tm - k * 0.5)); if (!q) continue; const qx = sx(q[0]), qy = sy(q[1]); if (first) { ctx.moveTo(qx, qy); first = false; } else ctx.lineTo(qx, qy); }
+      ctx.strokeStyle = t.trail; ctx.globalAlpha = 0.5; ctx.lineWidth = MODES[mode].tw * zs; ctx.lineCap = 'round'; ctx.stroke(); ctx.globalAlpha = 1;
+      shown.push([x, y, t]);
+    }
+    shown.sort((a, b) => (a[2].ring ? 1 : 0) - (b[2].ring ? 1 : 0));
+    shown.forEach(s => dot(ctx, s[0], s[1], s[2], s[2] === sel, zs));
+    drawTowns(ctx);
+    ctx.restore();
+    // KPI 2×2
+    let peak = 0, peakAt = T0;
+    for (let m = 0; m <= Math.min(ACT.length - 1, Math.floor(tm - T0)); m++) if (ACT[m] > peak) { peak = ACT[m]; peakAt = T0 + m; }
+    const K = [[String(onMap), 'Úton lévő busz'], [String(peak), 'Csúcs eddig' + (peak ? ' (' + hm(peakAt) + ')' : '')],
+      [count(DEPALL, tm) + ' / ' + DEPALL.length, 'Elindult járat'], [count(ARRALL, tm) + ' / ' + ARRALL.length, 'Célba ért járat']];
+    const kw = (PW - 12) / 2;
+    K.forEach((k, j) => {
+      const x = PX + (j % 2) * (kw + 12), y = 200 + Math.floor(j / 2) * 96;
+      rr(ctx, x, y, kw, 86, 12); ctx.fillStyle = '#132640'; ctx.fill();
+      ctx.textAlign = 'left'; ctx.fillStyle = '#fbbf24'; ctx.font = '800 ' + (k[0].length > 9 ? 32 : 38) + 'px Roboto, sans-serif'; ctx.fillText(k[0], x + 16, y + 46);
+      ctx.fillStyle = '#c7d6ea'; ctx.font = '500 16px Roboto, sans-serif'; ctx.fillText(k[1], x + 16, y + 72);
+    });
+    // grafikon
+    const gx = PX + 40, gy = 440, gw = PW - 44, gh = 120, step = ACTMAX > 2000 ? 1000 : ACTMAX > 800 ? 400 : ACTMAX > 200 ? 100 : ACTMAX > 80 ? 40 : 20, ym = Math.max(step, Math.ceil(ACTMAX / step) * step);
+    ctx.textAlign = 'right'; ctx.font = '400 13px Roboto, sans-serif';
+    for (let v = 0; v <= ym; v += step) { const yy = gy + gh - v / ym * gh; ctx.strokeStyle = '#1d3150'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(gx, yy); ctx.lineTo(gx + gw, yy); ctx.stroke(); ctx.fillStyle = '#6f86a6'; ctx.fillText(String(v), gx - 6, yy + 4); }
+    ctx.textAlign = 'center';
+    for (let hh = 0; hh <= 24; hh += 3) { const xx = gx + (hh * 60 - T0) / (T1 - T0) * gw; ctx.fillStyle = '#6f86a6'; ctx.fillText(hh + ':00', Math.min(xx, gx + gw - 14), gy + gh + 20); }
+    const X = j => gx + j / (T1 - T0) * gw, Y = v => gy + gh - v / ym * gh, cxp = gx + (tm - T0) / (T1 - T0) * gw;
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.save(); ctx.beginPath();
+      if (pass) ctx.rect(gx - 1, gy - 10, cxp - gx + 1, gh + 12); else ctx.rect(cxp, gy - 10, gx + gw - cxp + 2, gh + 12);
+      ctx.clip(); ctx.globalAlpha = pass ? 0.95 : 0.16;
+      let lo = new Array(ACT.length).fill(0);
+      CATS.forEach(c => {
+        const a = ACTC[c.id], hi = lo.map((v, j) => v + a[j]);
+        ctx.beginPath(); hi.forEach((v, j) => { if (j) ctx.lineTo(X(j), Y(v)); else ctx.moveTo(X(j), Y(v)); });
+        for (let j = lo.length - 1; j >= 0; j--) ctx.lineTo(X(j), Y(lo[j]));
+        ctx.closePath(); ctx.fillStyle = c.id === 'IC' ? '#3556d6' : c.color; ctx.fill(); lo = hi;
+      });
+      ctx.restore();
+    }
+    ctx.strokeStyle = 'rgba(251,191,36,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cxp, gy); ctx.lineTo(cxp, gy + gh); ctx.stroke();
+    // vonatnemek (sorok)
+    CATS.forEach((c, j) => {
+      const y = 642 + j * 32;
+      rr(ctx, PX, y, PW, 28, 7); ctx.fillStyle = '#132640'; ctx.fill();
+      const sv = mode; mode = 'hu'; dot(ctx, PX + 16, y + 14, { col: c.color, ring: c.id === 'IC' }, false); mode = sv;
+      ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = '500 16px Roboto, sans-serif'; ctx.fillText(c.name, PX + 32, y + 20);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#9fb3c8'; ctx.font = '400 15px Roboto, sans-serif'; ctx.fillText('/ ' + TOTC[c.id], PX + PW - 10, y + 20);
+      ctx.fillStyle = '#fbbf24'; ctx.font = '800 20px Roboto, sans-serif'; ctx.fillText(String(perCat[c.id] || 0), PX + PW - 78, y + 21);
+    });
+    // legforgalmasabb vonalak
+    const ty = 852, rh = 36, NR = 6;
+    const m0 = Math.max(0, Math.min(ACT.length - 1, Math.floor(tm - T0))), m1 = Math.min(ACT.length - 1, m0 + 1), fr = Math.max(0, Math.min(1, tm - T0 - m0));
+    ctx.save(); ctx.beginPath(); ctx.rect(PX - 4, ty - 4, PW + 8, NR * rh + 2); ctx.clip();
+    const bx = PX + 290, bw = PW - 290 - 50;
+    LINES.forEach((l, li) => {
+      const r = RANK[m0][li] + (RANK[m1][li] - RANK[m0][li]) * fr;
+      if (r > NR) return;
+      const y = ty + r * rh, v = SM[l.id][m0] + (SM[l.id][m1] - SM[l.id][m0]) * fr;
+      rr(ctx, PX, y, 52, rh - 8, 6); ctx.fillStyle = '#2a4370'; ctx.fill();
+      ctx.textAlign = 'center'; ctx.fillStyle = '#e8eef7'; ctx.font = '800 13px Roboto, sans-serif'; ctx.fillText(l.ab, PX + 26, y + 19);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = '500 15px Roboto, sans-serif'; ctx.fillText(l.name, PX + 62, y + 19);
+      rr(ctx, bx, y + 4, Math.max(6, bw * v / LMAX), rh - 16, 5); ctx.fillStyle = '#fbbf24'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.textAlign = 'right'; ctx.fillStyle = '#fbbf24'; ctx.font = '800 18px Roboto, sans-serif'; ctx.fillText(String(Math.round(v)), PX + PW, y + 20);
+    });
+    ctx.restore();
+    if (sel) drawInfo(sel, tm);
+  }
+  function label(t) { return t.n + ' sz. járat'; }
+  function drawInfo(t, tm) {
+    let nx = null;
+    for (const e of t.ev) if (e[1] >= tm) { nx = e; break; }
+    const L = LINES.find(l => l.id === t.line);
+    const lines = [label(t) + ' • ' + CC[t.c].name, t.ev[0][0] + ' ' + hm(t.ev[0][2]) + ' → ' + t.ev[t.ev.length - 1][0] + ' ' + hm(t.ev[t.ev.length - 1][1]), (nx ? 'Következő: ' + nx[0] + ' ' + hm(nx[1]) + '   •   ' : '') + 'Indulási megye: ' + L.name];
+    const x = MAP.x + 16, y = MAP.y + 16, w = 680, h = 100;
+    rr(ctx, x, y, w, h, 12); ctx.fillStyle = 'rgba(8,16,30,.92)'; ctx.fill(); ctx.strokeStyle = t.ring ? '#e8eef7' : t.col; ctx.lineWidth = 2; ctx.stroke();
+    ctx.textAlign = 'left'; ctx.fillStyle = '#fbbf24'; ctx.font = '700 20px Roboto, sans-serif'; ctx.fillText(lines[0], x + 14, y + 30);
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '400 17px Roboto, sans-serif'; ctx.fillText(lines[1], x + 14, y + 58); ctx.fillText(lines[2], x + 14, y + 84);
+  }
+
+  // ---- vezérlés
+  let playing = !VIDEO, speed = 10, last = null;
+  const slider = document.getElementById('slider'), btn = document.getElementById('play'), modeSel = document.getElementById('mode');
+  const tip = document.getElementById('tip');
+  function fit() {
+    if (VIDEO) { cv.style.width = W + 'px'; cv.style.height = H + 'px'; return; }
+    const s = Math.min((window.innerWidth - 16) / W, (window.innerHeight - 70) / H);
+    cv.style.width = Math.round(W * s) + 'px'; cv.style.height = Math.round(H * s) + 'px';
+  }
+  window.addEventListener('resize', fit); fit();
+  function tick(ts) {
+    if (playing && last !== null) {
+      let nt = current + (ts - last) / 1000 * speed;
+      if (nt > T1) nt = T0;
+      draw(nt); slider.value = nt;
+    } else if (mapDirty) draw(current);
+    last = ts; requestAnimationFrame(tick);
+  }
+  function toCanvas(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * W / r.width, (ev.clientY - r.top) * H / r.height]; }
+  function inMapScreen(p) { return p[0] >= MAP.x && p[0] <= MAP.x + MAP.w && p[1] >= MAP.y && p[1] <= MAP.y + MAP.h; }
+  function hit(p) {
+    let best = null, bd = 14 * 14;
+    shown.forEach(s => { const d = (s[0] - p[0]) ** 2 + (s[1] - p[1]) ** 2; if (d < bd) { bd = d; best = s[2]; } });
+    return best;
+  }
+  function bind() {
+    btn.addEventListener('click', () => { playing = !playing; btn.textContent = playing ? '⏸ Szünet' : '▶ Lejátszás'; });
+    document.getElementById('speed').addEventListener('change', e => { speed = parseFloat(e.target.value); });
+    slider.addEventListener('input', () => draw(parseFloat(slider.value)));
+    modeSel.value = mode;
+    modeSel.addEventListener('change', () => { setMode(modeSel.value); draw(current); });
+    const mc = [MAP.x + MAP.w / 2, MAP.y + MAP.h / 2];
+    document.getElementById('zin').addEventListener('click', () => { zoomAt(mc[0], mc[1], 1.6); draw(current); });
+    document.getElementById('zout').addEventListener('click', () => { zoomAt(mc[0], mc[1], 1 / 1.6); draw(current); });
+    document.getElementById('zreset').addEventListener('click', () => { Z = 1; TX = 0; TY = 0; clampView(); draw(current); });
+    cv.addEventListener('wheel', ev => {
+      const p = toCanvas(ev); if (!inMapScreen(p)) return;
+      ev.preventDefault(); zoomAt(p[0], p[1], Math.exp(-ev.deltaY * 0.0015)); draw(current);
+    }, { passive: false });
+    cv.addEventListener('dblclick', ev => { const p = toCanvas(ev); if (inMapScreen(p)) { zoomAt(p[0], p[1], 2); draw(current); } });
+    // húzás és csippentés (érintőképernyő)
+    const ptrs = new Map(); let dragMoved = false, pinch = null;
+    cv.addEventListener('pointerdown', ev => {
+      const p = toCanvas(ev); if (!inMapScreen(p)) return;
+      cv.setPointerCapture(ev.pointerId); ptrs.set(ev.pointerId, p); dragMoved = false;
+      if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; }
+    });
+    cv.addEventListener('pointermove', ev => {
+      const p = toCanvas(ev);
+      if (ptrs.has(ev.pointerId)) {
+        const prev = ptrs.get(ev.pointerId); ptrs.set(ev.pointerId, p);
+        if (ptrs.size === 2 && pinch) {
+          const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+          zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / (pinch.d || d)); pinch.d = d; dragMoved = true;
+        } else if (ptrs.size === 1) {
+          const dx = p[0] - prev[0], dy = p[1] - prev[1];
+          if (Math.abs(dx) + Math.abs(dy) > 1) dragMoved = true;
+          TX += dx; TY += dy; clampView();
+        }
+        if (!playing) draw(current);
+        cv.style.cursor = 'grabbing'; tip.style.display = 'none'; return;
+      }
+      const t = hit(p);
+      if (!t) { tip.style.display = 'none'; cv.style.cursor = inMapScreen(p) ? 'grab' : ''; return; }
+      cv.style.cursor = 'pointer';
+      tip.replaceChildren();
+      const b = document.createElement('b'); b.textContent = label(t); tip.appendChild(b);
+      const s = document.createElement('span'); s.style.color = '#9fb3c8'; s.textContent = ' ' + CC[t.c].name; tip.appendChild(s);
+      tip.appendChild(document.createElement('br'));
+      tip.appendChild(document.createTextNode(t.ev[0][0] + ' ' + hm(t.ev[0][2]) + ' → ' + t.ev[t.ev.length - 1][0] + ' ' + hm(t.ev[t.ev.length - 1][1])));
+      tip.style.display = 'block'; tip.style.left = (ev.clientX + 14) + 'px'; tip.style.top = (ev.clientY + 14) + 'px';
+    });
+    const up = ev => {
+      if (!ptrs.has(ev.pointerId)) return;
+      const p = toCanvas(ev); ptrs.delete(ev.pointerId); if (ptrs.size < 2) pinch = null;
+      cv.style.cursor = 'grab';
+      if (!dragMoved && ev.type === 'pointerup') { sel = hit(p); draw(current); }
+    };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  }
+  window.renderAt = tm => { draw(tm); return true; };
+  window.setView = (z, cxw, cyw) => { Z = z; TX = (MAP.x + MAP.w / 2) - cxw * Z; TY = (MAP.y + MAP.h / 2) - cyw * Z; clampView(); };
+  window.lonlat = (lon, lat) => P(lon, lat);
+
+  // ---- betöltés folyamatjelzővel
+  const cache = {};
+  async function load(key) {
+    if (cache[key]) return cache[key];
+    const res = await fetch(DAYS[key], { cache: 'no-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const rd = res.body.getReader(), parts = []; let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (loadEl.isConnected) loadEl.textContent = 'Autóbusz-menetrend betöltése… ' + (got / 1048576).toFixed(1) + ' MB'; }
+    const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+    return (cache[key] = JSON.parse(new TextDecoder().decode(buf)));
+  }
+  async function useDay(key) {
+    day = key; D = await load(key);
+    prepare(); setMode(mode); sel = null;
+  }
+  (async () => {
+    try {
+      await useDay(day);
+      loadEl.remove();
+      slider.value = current; draw(current);
+      window.ready = true;
+      if (!VIDEO) {
+        bind(); requestAnimationFrame(tick);
+        document.getElementById('kind').addEventListener('change', e => { if (e.target.value === 'vonat') location.href = 'menetrend-animacio.html?mode=' + mode + '&t=' + Math.round(current); });
+      }
+    } catch (e) { loadEl.textContent = 'Nem sikerült betölteni a menetrendet (' + e.message + ').'; }
+  })();
+  function alertBox(msg) { const d = document.createElement('div'); d.textContent = msg; d.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:8px 14px;border-radius:8px;z-index:9'; document.body.appendChild(d); setTimeout(() => d.remove(), 4000); }
+}
+</script>
+</body>
+</html>
