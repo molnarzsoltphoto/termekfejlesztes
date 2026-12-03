@@ -70,9 +70,10 @@
     CATS = [['R', 'Vonat (MÁV)', '#f8fafc'], ['B', 'Busz (MÁV-csoport)', '#34d399'], ['K', 'BKK-busz', '#38bdf8'], ['T', 'Trolibusz', '#f87171'], ['V', 'Villamos', '#facc15'], ['M', 'Metró', '#a78bfa'], ['H', 'HÉV', '#fb923c']].map(c => ({ id: c[0], name: c[1], color: c[2] }));
     CC = {}; CATS.forEach(c => { CC[c.id] = c; }); LINES = [];
     TR = [];
-    const Rr = DS.R, SEG = Rr.seg.map(a => { const o = []; let x = 0, y = 0; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; o.push([x / 1e4, y / 1e4]); } return o; });
+    for (const src of ['R', 'B']) {
+    const Rr = DS[src], SEG = Rr.seg.map(a => { const o = []; let x = 0, y = 0; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; o.push([x / 1e4, y / 1e4]); } return o; });
     for (const r of Rr.tr) {
-      const t = { n: r[0], c: 'R', lab: r[2], k: r[1], ev: [], ll: [], t: [] };
+      const t = { n: r[0], c: src, lab: src === 'R' ? r[2] : '', k: r[1], ev: [], ll: [], t: [] };
       for (let i = 0; i < r[4].length; i += 3) t.ev.push([Rr.st[r[4][i]][0], r[4][i + 1], r[4][i + 2]]);
       t.ll.push([Rr.st[r[4][0]][1], Rr.st[r[4][0]][2]]); t.t.push(t.ev[0][2]);
       for (let j = 1; j < t.ev.length; j++) {
@@ -84,7 +85,8 @@
       }
       TR.push(t);
     }
-    for (const key of ['B', 'K', 'M']) {
+    }
+    for (const key of ['K', 'M']) {
       const X = DS[key];
       for (const r of X.tr) {
         const c = key === 'B' ? 'B' : KCAT[r[1]] || 'K';
@@ -167,7 +169,7 @@
     g.textAlign = 'right'; g.fillStyle = '#6f86a6'; g.font = '400 14px Roboto, sans-serif';
     g.fillText('most úton • a nap során', PX + PW, 628);
     g.textAlign = 'left'; g.fillStyle = '#6f86a6'; g.font = '400 13px Roboto, sans-serif';
-    ['Mintanapok (mind munkanap): vonat 2026. dec. 1. (kedd), MÁV-csoport busz 2027. jan. 13.,', 'BKK (busz, troli, villamos, metró, HÉV) 2026. dec. 16. (szerda).', 'A buszok és a BKK-járművek a megállók között egyenesen haladnak.'].forEach((l, i) => g.fillText(l, PX, 900 + i * 19));
+    ['Mintanapok (mind munkanap): vonat 2026. dec. 1. (kedd), MÁV-csoport busz 2027. jan. 13.,', 'BKK (busz, troli, villamos, metró, HÉV) 2026. dec. 16. (szerda).', 'A MÁV-csoport buszai útvonalrajz szerint, a BKK-járművek a megállók között egyenesen haladnak.'].forEach((l, i) => g.fillText(l, PX, 900 + i * 19));
   }
   function drawMapLayer() {
     mapCv = mapCv || document.createElement('canvas'); mapCv.width = W; mapCv.height = H;
