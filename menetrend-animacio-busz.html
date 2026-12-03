@@ -69,14 +69,17 @@
   function prepare() {
     CC = {}; CATS = D.cats.map(c => ({ id: c[0], name: c[1], color: c[2] })); CATS.forEach(c => { CC[c.id] = c; });
     LINES = D.lines.map(l => ({ id: l[0], name: l[1], ab: l[1].replace('Szabolcs-Szatmár-Bereg', 'SzSzB').replace('Borsod-Abaúj-Zemplén', 'BAZ').replace('Jász-Nagykun-Szolnok', 'JNSz').replace('Győr-Moson-Sopron', 'GyMS').replace('Komárom-Esztergom', 'KE').replace('Csongrád-Csanád', 'CsCs').replace('Hajdú-Bihar', 'HB').replace('Bács-Kiskun', 'BK').slice(0, 5) }));
+    const SEG = D.seg.map(a => { const o = []; let x = 0, y = 0; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; o.push([x / 1e4, y / 1e4]); } return o; });
     TR = D.tr.map(r => {
       const t = { n: r[0], c: r[1], lab: '', line: LINES[r[3]].id, ev: [], ll: [], t: [] };
-      let prev = null;
-      for (let i = 0; i < r[4].length; i += 3) {
-        const st = D.st[r[4][i]], a = prev === null ? r[4][i + 1] : prev + r[4][i + 1], d = a + r[4][i + 2];
-        t.ev.push([st[0], a, d]); t.ll.push([st[1], st[2]]); t.t.push(a);
-        if (d > a) { t.ll.push([st[1], st[2]]); t.t.push(d); }
-        prev = d;
+      for (let i = 0; i < r[4].length; i += 3) t.ev.push([D.st[r[4][i]][0], r[4][i + 1], r[4][i + 2]]);
+      t.ll.push([D.st[r[4][0]][1], D.st[r[4][0]][2]]); t.t.push(t.ev[0][2]);
+      for (let j = 1; j < t.ev.length; j++) {
+        const seg = SEG[r[5][j - 1]], t0 = t.ev[j - 1][2], t1 = t.ev[j][1], L = [0];
+        for (let k = 1; k < seg.length; k++) L.push(L[k - 1] + km(seg[k - 1], seg[k]));
+        const tot = L[L.length - 1] || 1;
+        for (let k = 1; k < seg.length; k++) { t.ll.push(seg[k]); t.t.push(t0 + (t1 - t0) * L[k] / tot); }
+        if (t.ev[j][2] > t.ev[j][1]) { t.ll.push(seg[seg.length - 1]); t.t.push(t.ev[j][2]); }
       }
       t.t0 = t.t[0]; t.t1 = t.t[t.t.length - 1];
       t.col = CC[t.c].color; t.ring = false; t.trail = t.col;
@@ -189,7 +192,7 @@
     g.textAlign = 'right'; g.font = '400 13px Roboto, sans-serif'; g.fillStyle = '#5d7391';
     g.fillText('Vasútvonalak (háttér): OpenStreetMap • Településhatárok', MAP.x + MAP.w - 12, MAP.y + MAP.h - 10);
     g.textAlign = 'left';
-    g.fillText('Forrás: ' + D.valid + ' • megállóközi egyenes szakaszok • BKK nélkül', MAP.x + 12, MAP.y + MAP.h - 10);
+    g.fillText('Forrás: ' + D.valid + ' • útvonal a menetrendi adat útvonalrajzából • BKK nélkül', MAP.x + 12, MAP.y + MAP.h - 10);
     if (Z > 1.01) { g.textAlign = 'right'; g.fillStyle = '#9fb3c8'; g.font = '600 15px Roboto, sans-serif'; g.fillText(Z.toFixed(1).replace('.', ',') + '× nagyítás', MAP.x + MAP.w - 12, MAP.y + 26); }
     mapDirty = false;
   }
