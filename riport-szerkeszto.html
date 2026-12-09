@@ -12800,6 +12800,75 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       return s.map(moLabel).join(', ');
     }
 
+    // Havi riport: kocsiosztályok és kerékpárhelyek kihasználtsága havonta (a választott járatokra; a választott hónapok kiemelve)
+    var HR_CLS = [
+      { k: '1', lab: '1. osztály', col: '#4f46e5' },
+      { k: '2', lab: '2. osztály', col: '#0284c7' },
+      { k: 'p', lab: 'Prémium', col: '#d97706' },
+      { k: 'b', lab: 'Kerékpárhely', col: '#16a34a' }
+    ];
+    function hrClsData(items) {
+      var occ = state.occ, R = occ.rowsFlat, mask = hrMask(items), ms = hrMonths().slice(-24), mIdx = {};
+      ms.forEach(function (m, i) { mIdx[m] = i; });
+      var dm = occ.dates.map(function (d) { var i = mIdx[d.slice(0, 7)]; return i === undefined ? -1 : i; });
+      var A = {}; HR_CLS.forEach(function (c) { A[c.k] = { b: new Float64Array(ms.length), c: new Float64Array(ms.length) }; });
+      for (var i = 0; i < occ.rowCount; i++) {
+        var off = i * STRIDE;
+        if (!mask[R[off + 1]]) continue;
+        var m = dm[R[off]];
+        if (m < 0) continue;
+        A['1'].c[m] += R[off + 2]; A['1'].b[m] += R[off + 3];
+        A['2'].c[m] += R[off + 4]; A['2'].b[m] += R[off + 5];
+        A.b.c[m] += R[off + 6]; A.b.b[m] += R[off + 7];
+        A.p.c[m] += R[off + 12]; A.p.b[m] += R[off + 13];
+      }
+      return { ms: ms, A: A };
+    }
+    function hrSvgCls(D, sel) {
+      var ms = D.ms, n = ms.length, W = 860, H = 280, ml = 46, mr = 130, mt = 16, mb = 30;
+      var ser = HR_CLS.map(function (c) {
+        var a = D.A[c.k];
+        return { c: c, v: ms.map(function (m, i) { return a.c[i] > 0 ? 100 * a.b[i] / a.c[i] : null; }), bk: a.b, cap: a.c };
+      }).filter(function (s) { return s.v.some(function (v) { return v !== null; }); });
+      if (!ser.length || n < 2) return null;
+      var mx = 0; ser.forEach(function (s) { s.v.forEach(function (v) { if (v !== null && v > mx) mx = v; }); });
+      var sy = mx > 60 ? 20 : mx > 30 ? 10 : 5; mx = Math.max(sy, Math.ceil(mx / sy) * sy);
+      var bw = (W - ml - mr) / n, X = function (i) { return ml + bw * (i + 0.5); }, Y = function (v) { return mt + (1 - v / mx) * (H - mt - mb); };
+      var g = '', inS = {};
+      sel.forEach(function (m) { inS[m] = 1; });
+      ms.forEach(function (m, i) { if (inS[m]) g += '<rect x="' + (X(i) - bw / 2).toFixed(1) + '" y="' + mt + '" width="' + bw.toFixed(1) + '" height="' + (H - mt - mb) + '" fill="#e8f0fe"/>'; });
+      for (var y = 0; y <= mx + 1e-9; y += sy) g += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(y).toFixed(1) + '" y2="' + Y(y).toFixed(1) + '" stroke="' + (y ? '#e2e8f0' : '#cbd5e1') + '"' + (y ? ' stroke-dasharray="3 3"' : '') + '/><text x="' + (ml - 6) + '" y="' + (Y(y) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#64748b">' + y + '%</text>';
+      var ends = [];
+      ser.forEach(function (s) {
+        var d = '', pen = false, last = -1;
+        s.v.forEach(function (v, i) { if (v === null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; last = i; });
+        g += '<path d="' + d + '" fill="none" stroke="' + s.c.col + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+        s.v.forEach(function (v, i) { if (v !== null) g += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="' + (inS[ms[i]] ? 4 : 2.6) + '" fill="' + s.c.col + '" stroke="#fff" stroke-width="1.5"/>'; });
+        if (last >= 0) ends.push({ y: Y(s.v[last]), x: X(last), t: s.c.lab + ' ' + fmtPct(s.v[last]), col: s.c.col });
+      });
+      // a vonalvégi címkék ne fedjék egymást
+      ends.sort(function (a, b) { return a.y - b.y; });
+      for (var e = 1; e < ends.length; e++) if (ends[e].y - ends[e - 1].y < 13) ends[e].y = ends[e - 1].y + 13;
+      var over = ends.length ? ends[ends.length - 1].y - (H - mb - 2) : 0;
+      if (over > 0) ends.forEach(function (en) { en.y -= over; });
+      ends.forEach(function (en) { g += '<line x1="' + (en.x + 7).toFixed(1) + '" x2="' + (en.x + 17).toFixed(1) + '" y1="' + en.y.toFixed(1) + '" y2="' + en.y.toFixed(1) + '" stroke="' + en.col + '" stroke-width="3" stroke-linecap="round"/><text x="' + (en.x + 21).toFixed(1) + '" y="' + (en.y + 4).toFixed(1) + '" font-size="11" font-weight="600" fill="#334155">' + escHtml(en.t) + '</text>'; });
+      var ev = Math.ceil(n / 12);
+      ms.forEach(function (m, i) { if ((i % ev === 0 && n - 1 - i >= ev) || i === n - 1) g += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" font-size="11" fill="' + (inS[m] ? '#0b2e59' : '#64748b') + '"' + (inS[m] ? ' font-weight="700"' : '') + '>' + moLabel(m) + '</text>'; });
+      // hover: hónaponként egy átlátszó sáv, a négy értékkel
+      ms.forEach(function (m, i) {
+        var tt = moLabelLong(m) + ser.map(function (s) { return '\n' + s.c.lab + ': ' + (s.v[i] === null ? '—' : fmtPct(s.v[i]) + ' (' + fmtInt(s.bk[i]) + ' / ' + fmtInt(s.cap[i]) + ')'); }).join('');
+        g += '<rect x="' + (X(i) - bw / 2).toFixed(1) + '" y="' + mt + '" width="' + bw.toFixed(1) + '" height="' + (H - mt - mb) + '" fill="transparent"><title>' + escHtml(tt) + '</title></rect>';
+      });
+      return { svg: '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kocsiosztályok és kerékpárhelyek kihasználtsága havonta">' + g + '</svg>', ser: ser, n: n };
+    }
+    function hrClsBlock(items, sel) {
+      var D = hrClsData(items), S = hrSvgCls(D, sel);
+      if (!S) return '';
+      return '<div id="hr-cls" class="hr-cls"><div class="an-figcap">Kocsiosztályok és kerékpárhelyek kihasználtsága havonta (foglalás / kapacitás, %)' + ' – utolsó ' + S.n + ' hónap, a választott hónapok kiemelve</div>' +
+        '<div class="an-fig">' + S.svg + '</div>' +
+        '<div class="pd-legend">' + S.ser.map(function (s) { return '<span><i style="background:' + s.c.col + '"></i>' + s.c.lab + '</span>'; }).join('') + '<span><i style="background:#bfdbfe"></i>Választott hónapok</span></div></div>';
+    }
+
     function renderHr() {
       var host = document.getElementById('hr-body'), ctl = document.getElementById('hr-ctl');
       if (!host || !ctl) return;
@@ -12849,9 +12918,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         var v = pc(b, cc), vp = pc(bpy, cpy);
         return hrKpi(accent, lab, cc ? fmtPct(v) : '—', cc ? ['Foglalás: <strong>' + fmtInt(b) + ' / ' + fmtInt(cc) + '</strong>', 'Előző évhez: <strong>' + (vp !== null ? fmtPctPoint(v - vp) : '—') + '</strong>'] : ['Nincs ilyen kapacitás']);
       };
-      k += clsK('#334155', '1. osztály kihasználtság', C.b1, C.c1, P.b1, P.c1);
+      k += clsK('#4f46e5', '1. osztály kihasználtság', C.b1, C.c1, P.b1, P.c1);
       k += clsK('#0284c7', '2. osztály kihasználtság', C.b2, C.c2, P.b2, P.c2);
-      k += clsK('#b45309', 'Prémium kihasználtság', C.bp, C.cp, P.bp, P.cp);
+      k += clsK('#d97706', 'Prémium kihasználtság', C.bp, C.cp, P.bp, P.cp);
       k += clsK('#16a34a', 'Kerékpárhelyek kihasználtsága', C.bb, C.cb, P.bb, P.cb);
       var B = X.bis;
       if (B) {
@@ -12866,6 +12935,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var hybNames = H.items.length ? Array.from(X.names) : HYB_ALWAYS.concat(HYB_OFFSEASON);
       host.innerHTML = '<div class="card"><div class="card-header"><div><h2 class="card-title" id="hr-title">Havi riport – ' + escHtml(title) + '</h2><div class="card-subtitle" id="hr-sub">' + escHtml(scope) + ' • ' + fmtInt(X.nums.size) + ' vonatszám • ' + C.days.size + ' nap • összevetés: előző év azonos hónapjai</div></div></div>' +
         '<div id="hr-kpis" class="kpi-grid hr-kpis">' + k + '</div>' + hybNote(hybNames, X.whole) +
+        hrClsBlock(H.items, H.months) +
         '<div class="fc-small" style="margin-top:8px;">Foglaltság és kapacitás: helyjegyes foglalási adat (' + capLbl('lbl') + '; a fejléc kapcsolójával állítható). Az osztályonkénti és a kerékpárhely-kihasználtság a foglalás és a kapacitás hányadosa. Menetrendszerűség: a menetrendszerűségi kimutatás vonatszámonkénti értéke, utasszámmal súlyozva. Bisztró: a bisztró-munkafüzet napi bevétele a választott vonatszámokra' + (state.bisz && state.bisz.d0 ? ' (betöltött munkafüzet: ' + state.bisz.d0.replace(/-/g, '.') + '. – ' + (state.bisz.last || '').replace(/-/g, '.') + '., ' + fmtInt(Object.keys(state.bisz.byNum || {}).length) + ' vonatszám' + (state.bisz.loadedAt ? ', betöltve: ' + state.bisz.loadedAt.replace(/-/g, '.') + '.' : '') + '; ha a munkafüzet bővül, az előző havi érték is változik)' : '') + '. Bevétel nélkül közlekedett vonatok: azoknak a vonatszámoknak a közlekedései (vonat × nap, a foglalási adat szerint), amelyeknek a választott vagy az előző hónapban volt bisztró-bevétele, de az adott napon nem – ez azt is jelentheti, hogy aznap nem volt bisztró a vonaton.</div></div><div id="hr-an"></div>';
       renderHrAn();
     }
@@ -13041,6 +13111,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         pdfHead(P, 'Havi riport', title, (document.getElementById('hr-sub') || {}).textContent || '');
         await pdfBlock(P, document.getElementById('hr-kpis'), { kpiCols: 3 });
         var hn = document.querySelector('#hr-body .hyb-note'); if (hn) pdfNote(P, hn);
+        var hc = document.getElementById('hr-cls'); if (hc) await pdfBlock(P, hc);
         first = false;
       }
       var docs = document.querySelectorAll('#hr-an-docs .hr-an-doc');
