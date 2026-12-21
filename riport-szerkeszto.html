@@ -1445,6 +1445,12 @@
     .bm-pick input { width: 220px; }
     .bm-pick .btn { padding: 4px 10px; min-height: 28px; font-size: 12px; }
     .bm-pick-hint { font-size: 12px; color: var(--text-muted); }
+    .bm-multi { border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; background: #f8fafc; font-size: 12.5px; }
+    .bm-multi .bmm-year { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 2px 0; }
+    .bm-multi .bmm-year > b { min-width: 44px; }
+    .bm-multi label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; white-space: nowrap; }
+    .bm-multi .bmm-act { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+    .bm-multi .btn { padding: 4px 10px; min-height: 28px; font-size: 12px; }
 
     /* Adatvédelem: belépés, jelszókérő */
     .sec-gate { position: fixed; inset: 0; z-index: 9000; background: rgba(11, 46, 89, 0.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -8898,7 +8904,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
     function bikeAgg(month) {
       var B = state.bikeSales.months;
-      var ms = month === 'all' ? Object.keys(B) : [month];
+      var ms = month === 'all' ? Object.keys(B) : month.indexOf('M:') === 0 ? bikeMultiList(month, Object.keys(B)) : [month];
       var by = new Map(), tot = { db: 0, rev: 0, km: 0 }, online = { db: 0, rev: 0, km: 0 }, regions = new Map(), unmatched = new Map();
       ms.forEach(function (mo) {
         (B[mo] ? B[mo].rows : []).forEach(function (r) {
@@ -8978,15 +8984,19 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         return;
       }
       // hónap: a kiválasztott időszakhoz illő, különben a legutóbbi
-      if (!t4.bikeMonth || (t4.bikeMonth !== 'all' && ms.indexOf(t4.bikeMonth) < 0)) t4.bikeMonth = ms[0];
+      if (!t4.bikeMonth || (t4.bikeMonth !== 'all' && ms.indexOf(t4.bikeMonth) < 0 && !bikeMultiList(t4.bikeMonth, ms).length)) t4.bikeMonth = ms[0];
       if (t4.pmode === 'month' && ms.indexOf(t4.month) >= 0 && t4._bikeAuto !== t4.month) { t4.bikeMonth = t4.month; t4._bikeAuto = t4.month; }
       var agg = bikeAgg(t4.bikeMonth);
       var shop = agg.tot.db - agg.online.db;
-      var monthLbl = function (m) { return m === 'all' ? 'Összes betöltött hónap' : m.slice(0, 4) + '. ' + MONTHS_FULL[parseInt(m.slice(5), 10) - 1].toLowerCase(); };
+      var monthLbl = function (m) { return m === 'all' ? 'Összes betöltött hónap' : m.indexOf('M:') === 0 ? bikeMultiLabel(bikeMultiList(m, ms)) : bikeHm(m); };
+      var isMultiS = t4.bikeMonth.indexOf('M:') === 0;
       var h = '<div class="bm-wrap"><div class="bm-map"><div class="bm-head"><h3 class="t4-h3" style="margin:0;">Kerékpárjegy-eladások eladási hely szerint</h3>' +
         '<div class="bm-ctrl">' + bikeLayerToggle() + '<select id="bm-month" class="select-control" style="width:auto;">' + ms.map(function (m) { return '<option value="' + m + '"' + (m === t4.bikeMonth ? ' selected' : '') + '>' + monthLbl(m) + '</option>'; }).join('') +
-        (ms.length > 1 ? '<option value="all"' + (t4.bikeMonth === 'all' ? ' selected' : '') + '>Összes betöltött hónap</option>' : '') + '</select>' +
+        (ms.length > 1 ? '<option value="all"' + (t4.bikeMonth === 'all' ? ' selected' : '') + '>Összes betöltött hónap</option>' : '') +
+        (isMultiS ? '<option value="' + t4.bikeMonth + '" selected>' + escHtml(monthLbl(t4.bikeMonth)) + '</option>' : '') +
+        (ms.length > 1 ? '<option value="__multi">Több hónap kiválasztása…</option>' : '') + '</select>' +
         '<div id="bm-view" class="segmented seg-sm"><button class="seg-btn' + (t4.bikeView !== 'bp' ? ' active' : '') + '" data-val="hu" type="button">Ország</button><button class="seg-btn' + (t4.bikeView === 'bp' ? ' active' : '') + '" data-val="bp" type="button">Budapest környéke</button></div></div></div>' +
+        (t4._bikeMultiOpen && ms.length > 1 ? bikeMultiPanel(ms, bikeMultiList(t4.bikeMonth, ms)) : '') +
         '<div id="bm-stage"></div><div class="fc-small">Buborék mérete: eladott kerékpárjegy (db). A térkép az eladás helyét mutatja, nem az utazás útvonalát. Az online (E-Ticket) eladás nem köthető helyhez, ezért nem látszik a térképen.</div></div>';
       var regs = Array.from(agg.regions.entries()).sort(function (a, b) { return b[1] - a[1]; });
       h += '<div class="bm-side"><div class="t4-kpis bm-kpis">' +
@@ -9024,7 +9034,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         });
         el.addEventListener('mouseleave', function () { tip.classList.remove('visible'); });
       });
-      document.getElementById('bm-month').addEventListener('change', function (e) { t4.bikeMonth = e.target.value; renderBikeMap(); });
+      bindBikeMulti(function (v) { t4.bikeMonth = v; renderBikeMap(); });
       document.getElementById('bm-view').addEventListener('click', function (e) {
         var b = e.target.closest('.seg-btn');
         if (!b) return;
@@ -9226,6 +9236,56 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       showToast('Kerékpárjegy-viszonylatok betöltve: ' + keys.length + ' hónap', 'success');
     }
 
+    /* ---- Több hónap kiválasztása (kerékpár-radar térképei) – érték: 'M:2026-05,2026-07' ---- */
+    function bikeMultiList(sel, avail) { return sel && sel.indexOf('M:') === 0 ? sel.slice(2).split(',').filter(function (k) { return avail.indexOf(k) >= 0; }).sort() : []; }
+    function bikeHm(m) { return m.slice(0, 4) + '. ' + MONTHS_FULL[parseInt(m.slice(5), 10) - 1].toLowerCase(); }
+    function bikeMultiLabel(ks) {
+      if (!ks.length) return 'Több hónap';
+      if (ks.length <= 3) return ks.map(bikeHm).join(', ');
+      return ks.length + ' hónap (' + bikeHm(ks[0]) + ' – ' + bikeHm(ks[ks.length - 1]) + ')';
+    }
+    function bikeMultiPanel(avail, cur) {
+      var ys = [];
+      avail.slice().sort().forEach(function (k) { var y = k.slice(0, 4); if (ys.indexOf(y) < 0) ys.push(y); });
+      return '<div id="bm-multi" class="bm-multi"><div style="font-weight:600;margin-bottom:4px;">Hónapok kiválasztása (összeadva)</div>' +
+        ys.map(function (y) {
+          return '<div class="bmm-year"><b>' + y + '</b>' + avail.filter(function (k) { return k.slice(0, 4) === y; }).sort().map(function (k) {
+            return '<label><input type="checkbox" value="' + k + '"' + (cur.indexOf(k) >= 0 ? ' checked' : '') + '> ' + MONTHS_FULL[parseInt(k.slice(5), 10) - 1].toLowerCase() + '</label>';
+          }).join('') + '<button type="button" class="btn btn-outline bmm-y" data-y="' + y + '">egész év</button></div>';
+        }).join('') +
+        '<div class="bmm-act"><button type="button" class="btn btn-primary" id="bmm-ok">Alkalmaz</button><button type="button" class="btn btn-outline" id="bmm-none">Kijelölés törlése</button><button type="button" class="btn btn-outline" id="bmm-x">Bezár</button><span class="bm-pick-hint" id="bmm-cnt"></span></div></div>';
+    }
+    // a hónapválasztó „Több hónap…” opciója és a panel kezelése; apply(sel) a kiválasztott értékkel hív vissza
+    function bindBikeMulti(apply) {
+      var t4 = state.t4, sel = document.getElementById('bm-month'), box = document.getElementById('bm-multi');
+      var cnt = function () {
+        if (!box) return;
+        var n = box.querySelectorAll('input:checked').length;
+        document.getElementById('bmm-cnt').textContent = n + ' hónap kijelölve';
+      };
+      sel.addEventListener('change', function (e) {
+        if (e.target.value === '__multi') { t4._bikeMultiOpen = true; renderBikeMap(); return; }
+        t4._bikeMultiOpen = false; apply(e.target.value);
+      });
+      if (!box) return;
+      cnt();
+      box.addEventListener('change', cnt);
+      box.querySelectorAll('.bmm-y').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var cbs = Array.from(box.querySelectorAll('input[value^="' + b.dataset.y + '-"]')), on = cbs.some(function (c) { return !c.checked; });
+          cbs.forEach(function (c) { c.checked = on; }); cnt();
+        });
+      });
+      document.getElementById('bmm-none').addEventListener('click', function () { box.querySelectorAll('input').forEach(function (c) { c.checked = false; }); cnt(); });
+      document.getElementById('bmm-x').addEventListener('click', function () { t4._bikeMultiOpen = false; renderBikeMap(); });
+      document.getElementById('bmm-ok').addEventListener('click', function () {
+        var ks = Array.from(box.querySelectorAll('input:checked')).map(function (c) { return c.value; }).sort();
+        if (!ks.length) { showToast('Jelölj ki legalább egy hónapot.', 'warning'); return; }
+        t4._bikeMultiOpen = false;
+        apply(ks.length === 1 ? ks[0] : 'M:' + ks.join(','));
+      });
+    }
+
     function bikeOdMonths() { return state.bikeOD && state.bikeOD.months ? Object.keys(state.bikeOD.months).sort().reverse() : []; }
 
     var _bikeMatchCache = new Map();
@@ -9244,12 +9304,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         return all.filter(function (k) { return k >= from; });
       }
       if (/^\d{4}$/.test(sel)) return all.filter(function (k) { return k.slice(0, 4) === sel; });
+      if (sel.indexOf('M:') === 0) return bikeMultiList(sel, all);
       return [sel];
     }
     function bikeOdSelOk(sel) {
       var all = bikeOdMonths();
       if (!sel || !all.length) return false;
       if (sel === 'all' || sel === 'L12') return all.length > 1;
+      if (sel.indexOf('M:') === 0) return bikeMultiList(sel, all).length > 0;
       return /^\d{4}$/.test(sel) ? all.some(function (k) { return k.slice(0, 4) === sel; }) : all.indexOf(sel) >= 0;
     }
     function bikeOdSelLabel(sel) {
@@ -9259,6 +9321,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         return (sel === 'all' ? 'Összes betöltött hónap' : 'Utolsó 12 hónap') + ' (' + hm(ks[0]) + ' – ' + hm(ks[ks.length - 1]) + ')';
       }
       if (/^\d{4}$/.test(sel)) { var n = bikeOdSelMonths(sel).length; return sel + ' (' + (n === 12 ? 'egész év' : n + ' hónap') + ')'; }
+      if (sel.indexOf('M:') === 0) return bikeMultiLabel(bikeOdSelMonths(sel));
       return hm(sel);
     }
 
@@ -9364,23 +9427,25 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       return Array.from(m.entries()).sort(function (x, y) { return y[1] - x[1]; });
     }
     function bikeOdPick(agg, city, dir) {
-      var other = new Map(), own = new Map(), tot = 0, km = 0, intra = 0;
+      var other = new Map(), own = new Map(), tot = 0, km = 0, intra = 0, tOut = 0, tIn = 0;
       agg.list.forEach(function (e) {
         var ca = bikeCityOf(e.a, e.sa), cb = bikeCityOf(e.b, e.sb), inA = ca === city, inB = cb === city;
         if (!inA && !inB) return;
         if (inA && inB) { intra += e.n; return; }
-        // e.ab: a → b irányú jegyek
-        var n = dir === 'to' ? (inA ? e.ba : e.ab) : (inA ? e.ab : e.ba);
+        // e.ab: a → b irányú jegyek; out: a településről induló, inn: oda érkező
+        var out = inA ? e.ab : e.ba, inn = inA ? e.ba : e.ab;
+        var n = dir === 'to' ? inn : dir === 'from' ? out : out + inn;
         if (!n) return;
+        if (dir === 'to') out = 0; else if (dir === 'from') inn = 0;
         var ownName = inA ? e.a : e.b, ownS = inA ? e.sa : e.sb, oName = inA ? e.b : e.a, oS = inA ? e.sb : e.sa, oc = inA ? cb : ca;
         var k1 = e.km / e.n;
         var o = other.get(oc);
-        if (!o) { o = { city: oc, n: 0, km: 0, st: new Map(), stS: new Map() }; other.set(oc, o); }
-        o.n += n; o.km += k1 * n;
+        if (!o) { o = { city: oc, n: 0, out: 0, inn: 0, km: 0, st: new Map(), stS: new Map() }; other.set(oc, o); }
+        o.n += n; o.out += out; o.inn += inn; o.km += k1 * n;
         o.st.set(oName, (o.st.get(oName) || 0) + n); if (oS) o.stS.set(oName, oS);
         var w = own.get(ownName);
-        if (!w) { w = { name: ownName, s: ownS, n: 0 }; own.set(ownName, w); }
-        w.n += n; tot += n; km += k1 * n;
+        if (!w) { w = { name: ownName, s: ownS, n: 0, out: 0, inn: 0 }; own.set(ownName, w); }
+        w.n += n; w.out += out; w.inn += inn; tot += n; km += k1 * n; tOut += out; tIn += inn;
       });
       var list = Array.from(other.values()).sort(function (x, y) { return y.n - x.n; });
       list.forEach(function (o) {
@@ -9391,7 +9456,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var ownL = Array.from(own.values()).sort(function (x, y) { return y.n - x.n; });
       var anc = ownL.find(function (w) { return w.s; });
       if (!anc) { var hs = agg.stations.find(function (s) { return s.s && bikeCityOf(s.name, s.s) === city; }); anc = hs ? { s: hs.s } : null; }
-      return { city: city, dir: dir, tot: tot, km: km, intra: intra, list: list, own: ownL, anchor: anc ? anc.s : null };
+      return { city: city, dir: dir, tot: tot, tOut: tOut, tIn: tIn, km: km, intra: intra, list: list, own: ownL, anchor: anc ? anc.s : null };
     }
     function bikeOdPickSvg(pk, view, W) {
       var bounds = view === 'bp' ? { x0: 18.74, x1: 19.42, y0: 47.31, y1: 47.70 } : { x0: 16.05, x1: 22.95, y0: 45.68, y1: 48.62 };
@@ -9461,25 +9526,26 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     }
 
     function renderBikeOdPick(host, agg, selHtml, pickHtml) {
-      var t4 = state.t4, pk = bikeOdPick(agg, t4.odPick, t4.odDir), from = t4.odDir !== 'to', C = escHtml(pk.city);
-      var h = '<div class="bm-wrap"><div class="bm-map"><div class="bm-head"><h3 class="t4-h3" style="margin:0;">' + C + (from ? ' – hova vettek innen kerékpárjegyet' : ' – honnan vettek ide kerékpárjegyet') + '</h3>' +
+      var t4 = state.t4, pk = bikeOdPick(agg, t4.odPick, t4.odDir), both = t4.odDir === 'both', from = t4.odDir === 'from', C = escHtml(pk.city);
+      var h = '<div class="bm-wrap"><div class="bm-map"><div class="bm-head"><h3 class="t4-h3" style="margin:0;">' + C + (both ? ' – kerékpárjegyek kapcsolatai (oda + vissza)' : from ? ' – hova vettek innen kerékpárjegyet' : ' – honnan vettek ide kerékpárjegyet') + '</h3>' +
         '<div class="bm-ctrl">' + bikeLayerToggle() + selHtml + '<div id="bm-view" class="segmented seg-sm"><button class="seg-btn' + (t4.bikeView !== 'bp' ? ' active' : '') + '" data-val="hu" type="button">Ország</button><button class="seg-btn' + (t4.bikeView === 'bp' ? ' active' : '') + '" data-val="bp" type="button">Budapest környéke</button></div></div></div>' +
-        pickHtml + '<div id="bm-stage"></div><div class="fc-small">' + (from ? 'Jegyek ' + C + ' állomásairól indulva, célállomás-település szerint.' : 'Jegyek ' + C + ' állomásaira érkezve, indulási település szerint.') +
+        pickHtml + '<div id="bm-stage"></div><div class="fc-small">' + (both ? 'Jegyek ' + C + ' állomásairól indulva és oda érkezve együtt, a másik település szerint.' : from ? 'Jegyek ' + C + ' állomásairól indulva, célállomás-település szerint.' : 'Jegyek ' + C + ' állomásaira érkezve, indulási település szerint.') +
         ' A kapcsolatok a vasúthálózatra terhelve (legrövidebb út a személyforgalmú vonalakon), a közös szakaszokon összeadva; vonalvastagság: a szakaszon áthaladó jegyek. Egy település több állomását együtt számolja; a pont a település legforgalmasabb állomásánál van. A településen belüli utak (pl. két budapesti állomás között) külön szerepelnek. Másik pontra kattintva annak a településnek a kapcsolatai jönnek.</div></div>';
       var share = function (n) { return fmtPct(pk.tot ? 100 * n / pk.tot : 0, 1); };
       h += '<div class="bm-side"><div class="t4-kpis bm-kpis">' +
-        '<div><span>' + (from ? 'Innen induló' : 'Ide érkező') + ' kerékpárjegy</span><strong>' + fmtInt(pk.tot) + '</strong></div>' +
-        '<div><span>' + (from ? 'Céltelepülés' : 'Indulási település') + '</span><strong>' + fmtInt(pk.list.length) + '</strong></div>' +
+        '<div><span>' + (both ? 'Induló + érkező' : from ? 'Innen induló' : 'Ide érkező') + ' kerékpárjegy</span><strong>' + fmtInt(pk.tot) + '</strong></div>' +
+        (both ? '<div><span>Ebből innen induló / ide érkező</span><strong>' + fmtInt(pk.tOut) + ' / ' + fmtInt(pk.tIn) + '</strong></div>' : '') +
+        '<div><span>' + (both ? 'Kapcsolódó település' : from ? 'Céltelepülés' : 'Indulási település') + '</span><strong>' + fmtInt(pk.list.length) + '</strong></div>' +
         '<div><span>Ø távolság</span><strong>' + fmtInt(pk.tot ? pk.km / pk.tot : 0) + ' km</strong></div>' +
         '<div><span>Településen belül (két irány)</span><strong>' + fmtInt(pk.intra) + '</strong></div></div>' +
-        '<table class="data-table bm-table"><thead><tr><th>' + C + ' állomásai</th><th class="num">Db</th><th class="num">Arány</th></tr></thead><tbody>' +
-        (pk.own.length ? pk.own.slice(0, 12).map(function (w) { return '<tr><td>' + escHtml(w.name) + '</td><td class="num">' + fmtInt(w.n) + '</td><td class="num">' + share(w.n) + '</td></tr>'; }).join('')
-          : '<tr><td colspan="3">Nincs ilyen irányú jegy a kiválasztott időszakban.</td></tr>') +
+        '<table class="data-table bm-table"><thead><tr><th>' + C + ' állomásai</th><th class="num">Db</th>' + (both ? '<th class="num">Indul</th><th class="num">Érkezik</th>' : '') + '<th class="num">Arány</th></tr></thead><tbody>' +
+        (pk.own.length ? pk.own.slice(0, 12).map(function (w) { return '<tr><td>' + escHtml(w.name) + '</td><td class="num">' + fmtInt(w.n) + '</td>' + (both ? '<td class="num">' + fmtInt(w.out) + '</td><td class="num">' + fmtInt(w.inn) + '</td>' : '') + '<td class="num">' + share(w.n) + '</td></tr>'; }).join('')
+          : '<tr><td colspan="' + (both ? 5 : 3) + '">Nincs ilyen irányú jegy a kiválasztott időszakban.</td></tr>') +
         '</tbody></table></div></div>';
       var top = pk.list.slice(0, EXPORT_FULL ? Infinity : 20);
-      h += '<h3 class="t4-h3 bo-title">' + (from ? C + ' → hova' : 'Honnan → ' + C) + (EXPORT_FULL ? ' (minden kapcsolat)' : ': a 20 legtöbb jegy') + '</h3><div class="table-wrap"><table class="data-table t4-only bo-top"><thead><tr><th class="num">#</th><th>' + (from ? 'Céltelepülés' : 'Indulási település') + '</th><th class="num">Jegy</th><th class="num">Arány</th><th class="num">Ø km</th><th>Állomás(ok)</th></tr></thead><tbody>' +
+      h += '<h3 class="t4-h3 bo-title">' + (both ? C + ' ↔ kapcsolatai' : from ? C + ' → hova' : 'Honnan → ' + C) + (EXPORT_FULL ? ' (minden kapcsolat)' : ': a 20 legtöbb jegy') + '</h3><div class="table-wrap"><table class="data-table t4-only bo-top"><thead><tr><th class="num">#</th><th>' + (both ? 'Kapcsolódó település' : from ? 'Céltelepülés' : 'Indulási település') + '</th><th class="num">Jegy' + (both ? ' összesen' : '') + '</th>' + (both ? '<th class="num">Oda (' + C + ' →)</th><th class="num">Vissza (→ ' + C + ')</th>' : '') + '<th class="num">Arány</th><th class="num">Ø km</th><th>Állomás(ok)</th></tr></thead><tbody>' +
         top.map(function (o, i) {
-          return '<tr><td class="num">' + (i + 1) + '</td><td><strong>' + escHtml(o.city) + '</strong></td><td class="num"><strong>' + fmtInt(o.n) + '</strong></td><td class="num">' + share(o.n) + '</td><td class="num">' + fmtInt(o.km / o.n) + '</td><td>' +
+          return '<tr><td class="num">' + (i + 1) + '</td><td><strong>' + escHtml(o.city) + '</strong></td><td class="num"><strong>' + fmtInt(o.n) + '</strong></td>' + (both ? '<td class="num">' + fmtInt(o.out) + '</td><td class="num">' + fmtInt(o.inn) + '</td>' : '') + '<td class="num">' + share(o.n) + '</td><td class="num">' + fmtInt(o.km / o.n) + '</td><td>' +
             o.stations.slice(0, 3).map(function (x) { return escHtml(x[0]) + (o.stations.length > 1 ? ' (' + fmtInt(x[1]) + ')' : ''); }).join(', ') + (o.stations.length > 3 ? ', …' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div><div id="bo-lines-host"></div><div style="height:16px"></div>';
       host.innerHTML = h;
@@ -9487,30 +9553,31 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var W = Math.max(480, Math.round(stage.clientWidth || 760));
       var mp = bikeOdPickSvg(pk, t4.bikeView, W);
       stage.innerHTML = mp.svg;
-      stage._xlsx = { title: pk.city + (from ? ' – innen induló' : ' – ide érkező') + ' kerékpárjegyek – ' + bikeOdSelLabel(t4.odSel),
-        head: [from ? 'Céltelepülés' : 'Indulási település', 'Jegy', 'Arány', 'Ø km', 'Állomások (db)', 'Szélesség', 'Hosszúság'],
-        rows: pk.list.map(function (o) { return [o.city, o.n, { v: pk.tot ? o.n / pk.tot : 0, pct: true }, Math.round(o.km / o.n), o.stations.map(function (x) { return x[0] + ' (' + x[1] + ')'; }).join(', '), o.s ? o.s[1] : '', o.s ? o.s[2] : '']; }) };
+      stage._xlsx = { title: pk.city + (both ? ' – induló és érkező' : from ? ' – innen induló' : ' – ide érkező') + ' kerékpárjegyek – ' + bikeOdSelLabel(t4.odSel),
+        head: [both ? 'Kapcsolódó település' : from ? 'Céltelepülés' : 'Indulási település', 'Jegy', 'Innen induló', 'Ide érkező', 'Arány', 'Ø km', 'Állomások (db)', 'Szélesség', 'Hosszúság'],
+        rows: pk.list.map(function (o) { return [o.city, o.n, o.out, o.inn, { v: pk.tot ? o.n / pk.tot : 0, pct: true }, Math.round(o.km / o.n), o.stations.map(function (x) { return x[0] + ' (' + x[1] + ')'; }).join(', '), o.s ? o.s[1] : '', o.s ? o.s[2] : '']; }) };
       var tip = document.getElementById('floating-tooltip');
       var show = function (html, ev) { tip.innerHTML = html; tip.classList.add('visible'); placeTooltip(tip, ev.clientX, ev.clientY); };
       var oTip = function (o) {
-        return '<div class="tt-title">' + (from ? C + ' → ' + escHtml(o.city) : escHtml(o.city) + ' → ' + C) + '</div>' +
-          '<div class="tt-row"><div class="tt-left"><span class="tt-name">Kerékpárjegy</span></div><div class="tt-val">' + fmtInt(o.n) + '</div></div>' +
+        return '<div class="tt-title">' + (both ? C + ' ↔ ' + escHtml(o.city) : from ? C + ' → ' + escHtml(o.city) : escHtml(o.city) + ' → ' + C) + '</div>' +
+          '<div class="tt-row"><div class="tt-left"><span class="tt-name">Kerékpárjegy' + (both ? ' összesen' : '') + '</span></div><div class="tt-val">' + fmtInt(o.n) + '</div></div>' +
+          (both ? '<div class="tt-row"><div class="tt-left"><span class="tt-name">' + C + ' → ' + escHtml(o.city) + '</span></div><div class="tt-val">' + fmtInt(o.out) + '</div></div><div class="tt-row"><div class="tt-left"><span class="tt-name">' + escHtml(o.city) + ' → ' + C + '</span></div><div class="tt-val">' + fmtInt(o.inn) + '</div></div>' : '') +
           o.stations.slice(0, 4).map(function (x) { return '<div class="tt-row"><div class="tt-left"><span class="tt-name">' + escHtml(x[0]) + '</span></div><div class="tt-val">' + fmtInt(x[1]) + '</div></div>'; }).join('') +
           '<div class="tt-sub">Ø ' + fmtInt(o.km / o.n) + ' km • ' + share(o.n) + '</div>';
       };
       stage.querySelectorAll('.bo-hit').forEach(function (el) {
         var k = parseInt(el.dataset.k, 10);
-        el.addEventListener('mousemove', function (ev) { show(railEdgeTip(mp.A, k, function (it) { return (from ? C + ' → ' : '') + escHtml(it.city) + (from ? '' : ' → ' + C); }), ev); });
+        el.addEventListener('mousemove', function (ev) { show(railEdgeTip(mp.A, k, function (it) { return both ? C + ' ↔ ' + escHtml(it.city) : (from ? C + ' → ' : '') + escHtml(it.city) + (from ? '' : ' → ' + C); }), ev); });
         el.addEventListener('mouseleave', function () { tip.classList.remove('visible'); });
       });
-      if (mp.A) { stage._xlsx2 = railXlsx(mp.A, 'Vonalak kerékpáros terhelése – ' + pk.city + (from ? ' (innen induló)' : ' (ide érkező)')); var lt = document.getElementById('bo-lines-host'); if (lt) lt.innerHTML = railLinesTable(mp.A); }
+      if (mp.A) { stage._xlsx2 = railXlsx(mp.A, 'Vonalak kerékpáros terhelése – ' + pk.city + (both ? ' (induló és érkező)' : from ? ' (innen induló)' : ' (ide érkező)')); var lt = document.getElementById('bo-lines-host'); if (lt) lt.innerHTML = railLinesTable(mp.A); }
       stage.querySelectorAll('.bo-st').forEach(function (el) {
         var o = mp.drawn[parseInt(el.dataset.i, 10)];
         el.addEventListener('mousemove', function (ev) { show(oTip(o) + '<div class="tt-sub">Kattints: ' + escHtml(o.city) + ' kapcsolatai</div>', ev); });
         el.addEventListener('mouseleave', function () { tip.classList.remove('visible'); });
         el.addEventListener('click', function () { tip.classList.remove('visible'); t4.odPick = o.city; renderBikeMap(); });
       });
-      document.getElementById('bm-month').addEventListener('change', function (e) { t4.odSel = e.target.value; renderBikeMap(); });
+      bindBikeMulti(function (v) { t4.odSel = v; renderBikeMap(); });
       document.getElementById('bm-view').addEventListener('click', function (e) {
         var b = e.target.closest('.seg-btn');
         if (!b) return;
@@ -9530,17 +9597,20 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       if (!bikeOdSelOk(t4.odSel)) t4.odSel = ms.length > 12 ? 'L12' : ms[0];
       var agg = bikeOdAgg(t4.odSel);
       var cities = bikeOdCities(agg);
-      if (!t4.odDir) t4.odDir = 'from';
+      if (!t4.odDir) t4.odDir = 'both';
       var pickHtml = '<div class="bm-pick"><input id="bm-city" class="select-control" list="bm-city-list" placeholder="Település kiválasztása…" value="' + escHtml(t4.odPick || '') + '" autocomplete="off">' +
         '<datalist id="bm-city-list">' + cities.map(function (c) { return '<option value="' + escHtml(c[0]) + '"></option>'; }).join('') + '</datalist>' +
-        '<div id="bm-dir" class="segmented seg-sm"><button class="seg-btn' + (t4.odDir !== 'to' ? ' active' : '') + '" data-val="from" type="button">Innen hova</button><button class="seg-btn' + (t4.odDir === 'to' ? ' active' : '') + '" data-val="to" type="button">Honnan ide</button></div>' +
+        '<div id="bm-dir" class="segmented seg-sm"><button class="seg-btn' + (t4.odDir === 'both' ? ' active' : '') + '" data-val="both" type="button">Összesen (oda + vissza)</button><button class="seg-btn' + (t4.odDir === 'from' ? ' active' : '') + '" data-val="from" type="button">Innen hova</button><button class="seg-btn' + (t4.odDir === 'to' ? ' active' : '') + '" data-val="to" type="button">Honnan ide</button></div>' +
         (t4.odPick ? '<button id="bm-city-clear" class="btn btn-outline" type="button">× Összes viszonylat</button>' : '<span class="bm-pick-hint">vagy kattints egy pontra a térképen</span>') + '</div>';
       var monthLbl = bikeOdSelLabel;
       var years = []; ms.forEach(function (k) { if (years.indexOf(k.slice(0, 4)) < 0) years.push(k.slice(0, 4)); });
       var opt = function (v) { return '<option value="' + v + '"' + (v === t4.odSel ? ' selected' : '') + '>' + escHtml(bikeOdSelLabel(v)) + '</option>'; };
       var selHtml = '<select id="bm-month" class="select-control" style="width:auto;">' +
         (ms.length > 1 ? '<optgroup label="Időszak">' + opt('L12') + years.map(opt).join('') + opt('all') + '</optgroup><optgroup label="Hónap">' : '') +
-        ms.map(opt).join('') + (ms.length > 1 ? '</optgroup>' : '') + '</select>';
+        ms.map(opt).join('') + (ms.length > 1 ? '</optgroup>' : '') +
+        (t4.odSel.indexOf('M:') === 0 ? opt(t4.odSel) : '') + (ms.length > 1 ? '<option value="__multi">Több hónap kiválasztása…</option>' : '') + '</select>' +
+        '';
+      if (t4._bikeMultiOpen && ms.length > 1) pickHtml = bikeMultiPanel(ms, bikeMultiList(t4.odSel, ms)) + pickHtml;
       if (t4.odPick) return renderBikeOdPick(host, agg, selHtml, pickHtml);
       var h = '<div class="bm-wrap"><div class="bm-map"><div class="bm-head"><h3 class="t4-h3" style="margin:0;">Kerékpárjegyek utazási viszonylat szerint</h3>' +
         '<div class="bm-ctrl">' + bikeLayerToggle() + selHtml +
@@ -9594,7 +9664,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         var s = mp.sts[parseInt(el.dataset.i, 10)];
         el.addEventListener('click', function () { tip.classList.remove('visible'); t4.odPick = bikeCityOf(s.name, s.s); renderBikeMap(); });
       });
-      document.getElementById('bm-month').addEventListener('change', function (e) { t4.odSel = e.target.value; renderBikeMap(); });
+      bindBikeMulti(function (v) { t4.odSel = v; renderBikeMap(); });
       bindBikeOdPick(cities);
       document.getElementById('bm-view').addEventListener('click', function (e) {
         var b = e.target.closest('.seg-btn');
