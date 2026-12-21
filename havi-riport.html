@@ -9419,6 +9419,22 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       });
     }
 
+    /* ---- Turisztikai régiók: a régió vasútállomással rendelkező települései (HU_STATIONS 4. mezője szerint) ---- */
+    var BIKE_REGIONS = {
+      'Balaton': ['Balatonakarattya', 'Balatonkenese', 'Balatonfűzfő', 'Balatonalmádi', 'Alsóörs', 'Csopak', 'Balatonfüred', 'Aszófő', 'Örvényes', 'Balatonudvari', 'Balatonakali', 'Zánka', 'Balatonszepezd', 'Révfülöp', 'Ábrahámhegy', 'Balatonrendes', 'Badacsonytomaj', 'Badacsonytördemic', 'Balatonederics', 'Balatongyörök', 'Vonyarcvashegy', 'Gyenesdiás', 'Keszthely', 'Tapolca', 'Raposka', 'Balatonszentgyörgy', 'Balatonberény', 'Balatonmáriafürdő', 'Balatonfenyves', 'Fonyód', 'Balatonboglár', 'Balatonlelle', 'Balatonszemes', 'Balatonszárszó', 'Balatonföldvár', 'Szántód', 'Zamárdi', 'Siófok', 'Balatonvilágos'],
+      'Velencei-tó': ['Kápolnásnyék', 'Velence', 'Gárdony'],
+      'Mátra': ['Gyöngyös', 'Pásztó', 'Mátraverebély', 'Szurdokpüspöki', 'Apc', 'Bátonyterenye'],
+      'Bükk': ['Miskolc', 'Eger', 'Szarvaskő', 'Mónosbél', 'Bélapátfalva', 'Szilvásvárad', 'Mezőkövesd'],
+      'Fertő-tó': ['Sopron', 'Fertőboz', 'Fertőszentmiklós', 'Fertőszéplak', 'Petőháza', 'Pinnye', 'Nagycenk', 'Kópháza'],
+      'Tisza-tó': ['Tiszafüred', 'Poroszló', 'Kisköre', 'Abádszalók', 'Tiszaszőlős', 'Egyek'],
+      'Zemplén': ['Sátoraljaújhely', 'Sárospatak', 'Tokaj', 'Vámosújfalu', 'Bodrogolaszi', 'Mád', 'Tállya', 'Rátka', 'Mezőzombor', 'Tarcal', 'Szerencs', 'Abaújszántó', 'Szegi', 'Szegilong', 'Boldogkőváralja', 'Gönc', 'Vilmány', 'Hidasnémeti'],
+      'Gemenc': ['Szekszárd', 'Őcsény', 'Decs', 'Bátaszék', 'Pörböly', 'Baja'],
+      'Őrség': ['Őriszentpéter', 'Bajánsenye', 'Nagyrákos', 'Pankasz', 'Zalalövő', 'Felsőjánosfa', 'Csákánydoroszló', 'Körmend', 'Szentgotthárd'],
+      'Göcsej': ['Zalaegerszeg', 'Bocfölde', 'Teskánd', 'Zalacséb', 'Zalaszentgyörgy', 'Gutorfölde', 'Bak', 'Sárhida', 'Lenti', 'Zalaszentiván', 'Alsónemesapáti', 'Kemendollár']
+    };
+    function bikeRegionOf(pick) { return pick && pick.indexOf('R:') === 0 && BIKE_REGIONS[pick.slice(2)] ? pick.slice(2) : ''; }
+    function bikePickLabel(pick) { var r = bikeRegionOf(pick); return r ? r + ' (régió)' : pick; }
+
     /* ---- Település kiválasztása: honnan érkeztek oda / hova mentek onnan ---- */
     function bikeCityOf(name, s) { return s && s[3] ? s[3] : bikeClean(name); }
     function bikeOdCities(agg) {
@@ -9427,11 +9443,13 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       return Array.from(m.entries()).sort(function (x, y) { return y[1] - x[1]; });
     }
     function bikeOdPick(agg, city, dir) {
-      var other = new Map(), own = new Map(), tot = 0, km = 0, intra = 0, tOut = 0, tIn = 0;
+      var other = new Map(), own = new Map(), tot = 0, km = 0, intra = 0, tOut = 0, tIn = 0, intraL = [];
+      var reg = bikeRegionOf(city), regSet = reg ? new Set(BIKE_REGIONS[reg]) : null;
+      var isIn = regSet ? function (c) { return regSet.has(c); } : function (c) { return c === city; };
       agg.list.forEach(function (e) {
-        var ca = bikeCityOf(e.a, e.sa), cb = bikeCityOf(e.b, e.sb), inA = ca === city, inB = cb === city;
+        var ca = bikeCityOf(e.a, e.sa), cb = bikeCityOf(e.b, e.sb), inA = isIn(ca), inB = isIn(cb);
         if (!inA && !inB) return;
-        if (inA && inB) { intra += e.n; return; }
+        if (inA && inB) { intra += e.n; if (ca !== cb) intraL.push(e); return; }
         // e.ab: a → b irányú jegyek; out: a településről induló, inn: oda érkező
         var out = inA ? e.ab : e.ba, inn = inA ? e.ba : e.ab;
         var n = dir === 'to' ? inn : dir === 'from' ? out : out + inn;
@@ -9440,8 +9458,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         var ownName = inA ? e.a : e.b, ownS = inA ? e.sa : e.sb, oName = inA ? e.b : e.a, oS = inA ? e.sb : e.sa, oc = inA ? cb : ca;
         var k1 = e.km / e.n;
         var o = other.get(oc);
-        if (!o) { o = { city: oc, n: 0, out: 0, inn: 0, km: 0, st: new Map(), stS: new Map() }; other.set(oc, o); }
+        if (!o) { o = { city: oc, n: 0, out: 0, inn: 0, km: 0, st: new Map(), stS: new Map(), ownN: new Map() }; other.set(oc, o); }
         o.n += n; o.out += out; o.inn += inn; o.km += k1 * n;
+        if (ownS) o.ownN.set(ownS, (o.ownN.get(ownS) || 0) + n);
         o.st.set(oName, (o.st.get(oName) || 0) + n); if (oS) o.stS.set(oName, oS);
         var w = own.get(ownName);
         if (!w) { w = { name: ownName, s: ownS, n: 0, out: 0, inn: 0 }; own.set(ownName, w); }
@@ -9452,11 +9471,16 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         o.stations = Array.from(o.st.entries()).sort(function (x, y) { return y[1] - x[1]; });
         var best = o.stations.find(function (x) { return o.stS.get(x[0]); });
         o.s = best ? o.stS.get(best[0]) : null;
+        // a saját oldal: az a saját állomás, ahonnan/ahová e kapcsolat jegyeinek többsége szól (régiónál fontos)
+        var bo = null; o.ownN.forEach(function (v, k) { if (!bo || v > bo[1]) bo = [k, v]; });
+        o.sa = bo ? bo[0] : null;
       });
       var ownL = Array.from(own.values()).sort(function (x, y) { return y.n - x.n; });
       var anc = ownL.find(function (w) { return w.s; });
-      if (!anc) { var hs = agg.stations.find(function (s) { return s.s && bikeCityOf(s.name, s.s) === city; }); anc = hs ? { s: hs.s } : null; }
-      return { city: city, dir: dir, tot: tot, tOut: tOut, tIn: tIn, km: km, intra: intra, list: list, own: ownL, anchor: anc ? anc.s : null };
+      if (!anc) { var hs = agg.stations.find(function (s) { return s.s && isIn(bikeCityOf(s.name, s.s)); }); anc = hs ? { s: hs.s } : null; }
+      if (!anc && regSet) { var hs2 = HU_STATIONS.find(function (s) { return regSet.has(s[3]); }); anc = hs2 ? { s: hs2 } : null; }
+      intraL.sort(function (x, y) { return y.n - x.n; });
+      return { city: reg || city, region: reg, intraL: intraL, dir: dir, tot: tot, tOut: tOut, tIn: tIn, km: km, intra: intra, list: list, own: ownL, anchor: anc ? anc.s : null };
     }
     function bikeOdPickSvg(pk, view, W) {
       var bounds = view === 'bp' ? { x0: 18.74, x1: 19.42, y0: 47.31, y1: 47.70 } : { x0: 16.05, x1: 22.95, y0: 45.68, y1: 48.62 };
@@ -9474,7 +9498,13 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var c = P(pk.anchor[2], pk.anchor[1]);
       var drawn = pk.list.filter(function (o) { return o.s; });
       var maxN = drawn.length ? drawn[0].n : 1;
-      var A = railAssign(drawn.map(function (o) { return { sa: pk.anchor, sb: o.s, n: o.n, city: o.city }; }));
+      var items = [];
+      drawn.forEach(function (o) {
+        // régiónál a jegyek a tényleges saját állomásról/-ra futnak (pl. Budapest–Keszthely nem Siófokon át)
+        if (pk.region && o.ownN.size) o.ownN.forEach(function (v, st) { items.push({ sa: st, sb: o.s, n: v, city: o.city }); });
+        else items.push({ sa: pk.anchor, sb: o.s, n: o.n, city: o.city });
+      });
+      var A = railAssign(items);
       var RL = railSvgLayer(A, P, view, W, H);
       g += RL.base;
       var lines = RL.lines, hits = RL.hits, dots = '', labels = '', placed = RL.maxL > 0 ? [[0, H - 104, 196, H]] : [];
@@ -9496,6 +9526,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         dots += '<circle class="bo-st" data-i="' + i + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + r.toFixed(1) + '" fill="#f59e0b" fill-opacity="0.9" stroke="#ffffff" stroke-width="1.2"/>';
         if (nLab < 12 && tryLabel(p[0] + r + 3, p[1] + 4, o.city + ' ' + fmtInt(o.n))) nLab++;
       });
+      if (pk.region) {
+        var rmax = pk.own.length ? pk.own[0].n : 1;
+        pk.own.forEach(function (w) {
+          if (!w.s) return;
+          var q = P(w.s[2], w.s[1]);
+          dots += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + (3 + Math.sqrt(w.n / rmax) * 6).toFixed(1) + '" fill="#f59e0b" stroke="#0b2e59" stroke-width="2"><title>' + escHtml(w.name) + ': ' + fmtInt(w.n) + '</title></circle>';
+        });
+      } else
       dots += '<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="9" fill="#f59e0b" stroke="#0b2e59" stroke-width="2.5"/>';
       return { svg: svgOpen + g + lines + hits + dots + '<g pointer-events="none">' + labels + '</g>' + RL.legend + '</svg>', drawn: drawn, A: A };
     }
@@ -9523,13 +9561,15 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       });
       var clr = document.getElementById('bm-city-clear');
       if (clr) clr.addEventListener('click', function () { t4.odPick = ''; renderBikeMap(); });
+      var rg = document.getElementById('bm-region');
+      if (rg) rg.addEventListener('change', function () { t4.odPick = rg.value ? 'R:' + rg.value : ''; renderBikeMap(); });
     }
 
     function renderBikeOdPick(host, agg, selHtml, pickHtml) {
-      var t4 = state.t4, pk = bikeOdPick(agg, t4.odPick, t4.odDir), both = t4.odDir === 'both', from = t4.odDir === 'from', C = escHtml(pk.city);
+      var t4 = state.t4, pk = bikeOdPick(agg, t4.odPick, t4.odDir), both = t4.odDir === 'both', from = t4.odDir === 'from', C = escHtml(pk.city), RG = !!pk.region;
       var h = '<div class="bm-wrap"><div class="bm-map"><div class="bm-head"><h3 class="t4-h3" style="margin:0;">' + C + (both ? ' – kerékpárjegyek kapcsolatai (oda + vissza)' : from ? ' – hova vettek innen kerékpárjegyet' : ' – honnan vettek ide kerékpárjegyet') + '</h3>' +
         '<div class="bm-ctrl">' + bikeLayerToggle() + selHtml + '<div id="bm-view" class="segmented seg-sm"><button class="seg-btn' + (t4.bikeView !== 'bp' ? ' active' : '') + '" data-val="hu" type="button">Ország</button><button class="seg-btn' + (t4.bikeView === 'bp' ? ' active' : '') + '" data-val="bp" type="button">Budapest környéke</button></div></div></div>' +
-        pickHtml + '<div id="bm-stage"></div><div class="fc-small">' + (both ? 'Jegyek ' + C + ' állomásairól indulva és oda érkezve együtt, a másik település szerint.' : from ? 'Jegyek ' + C + ' állomásairól indulva, célállomás-település szerint.' : 'Jegyek ' + C + ' állomásaira érkezve, indulási település szerint.') +
+        pickHtml + '<div id="bm-stage"></div><div class="fc-small">' + (RG ? 'A régió összes vasútállomását együtt számolja; a régión belüli utak külön szerepelnek. ' : '') + (both ? 'Jegyek ' + C + ' állomásairól indulva és oda érkezve együtt, a másik település szerint.' : from ? 'Jegyek ' + C + ' állomásairól indulva, célállomás-település szerint.' : 'Jegyek ' + C + ' állomásaira érkezve, indulási település szerint.') +
         ' A kapcsolatok a vasúthálózatra terhelve (legrövidebb út a személyforgalmú vonalakon), a közös szakaszokon összeadva; vonalvastagság: a szakaszon áthaladó jegyek. Egy település több állomását együtt számolja; a pont a település legforgalmasabb állomásánál van. A településen belüli utak (pl. két budapesti állomás között) külön szerepelnek. Másik pontra kattintva annak a településnek a kapcsolatai jönnek.</div></div>';
       var share = function (n) { return fmtPct(pk.tot ? 100 * n / pk.tot : 0, 1); };
       h += '<div class="bm-side"><div class="t4-kpis bm-kpis">' +
@@ -9537,9 +9577,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         (both ? '<div><span>Ebből innen induló / ide érkező</span><strong>' + fmtInt(pk.tOut) + ' / ' + fmtInt(pk.tIn) + '</strong></div>' : '') +
         '<div><span>' + (both ? 'Kapcsolódó település' : from ? 'Céltelepülés' : 'Indulási település') + '</span><strong>' + fmtInt(pk.list.length) + '</strong></div>' +
         '<div><span>Ø távolság</span><strong>' + fmtInt(pk.tot ? pk.km / pk.tot : 0) + ' km</strong></div>' +
-        '<div><span>Településen belül (két irány)</span><strong>' + fmtInt(pk.intra) + '</strong></div></div>' +
+        '<div><span>' + (RG ? 'Régión belül (két irány)' : 'Településen belül (két irány)') + '</span><strong>' + fmtInt(pk.intra) + '</strong></div></div>' +
+        (RG ? '<div class="fc-small" style="margin:-4px 0 6px;">A régió települései: ' + BIKE_REGIONS[pk.region].map(escHtml).join(', ') + '.</div>' : '') +
         '<table class="data-table bm-table"><thead><tr><th>' + C + ' állomásai</th><th class="num">Db</th>' + (both ? '<th class="num">Indul</th><th class="num">Érkezik</th>' : '') + '<th class="num">Arány</th></tr></thead><tbody>' +
-        (pk.own.length ? pk.own.slice(0, 12).map(function (w) { return '<tr><td>' + escHtml(w.name) + '</td><td class="num">' + fmtInt(w.n) + '</td>' + (both ? '<td class="num">' + fmtInt(w.out) + '</td><td class="num">' + fmtInt(w.inn) + '</td>' : '') + '<td class="num">' + share(w.n) + '</td></tr>'; }).join('')
+        (pk.own.length ? pk.own.slice(0, RG ? 40 : 12).map(function (w) { return '<tr><td>' + escHtml(w.name) + '</td><td class="num">' + fmtInt(w.n) + '</td>' + (both ? '<td class="num">' + fmtInt(w.out) + '</td><td class="num">' + fmtInt(w.inn) + '</td>' : '') + '<td class="num">' + share(w.n) + '</td></tr>'; }).join('')
           : '<tr><td colspan="' + (both ? 5 : 3) + '">Nincs ilyen irányú jegy a kiválasztott időszakban.</td></tr>') +
         '</tbody></table></div></div>';
       var top = pk.list.slice(0, EXPORT_FULL ? Infinity : 20);
@@ -9547,7 +9588,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         top.map(function (o, i) {
           return '<tr><td class="num">' + (i + 1) + '</td><td><strong>' + escHtml(o.city) + '</strong></td><td class="num"><strong>' + fmtInt(o.n) + '</strong></td>' + (both ? '<td class="num">' + fmtInt(o.out) + '</td><td class="num">' + fmtInt(o.inn) + '</td>' : '') + '<td class="num">' + share(o.n) + '</td><td class="num">' + fmtInt(o.km / o.n) + '</td><td>' +
             o.stations.slice(0, 3).map(function (x) { return escHtml(x[0]) + (o.stations.length > 1 ? ' (' + fmtInt(x[1]) + ')' : ''); }).join(', ') + (o.stations.length > 3 ? ', …' : '') + '</td></tr>';
-        }).join('') + '</tbody></table></div><div id="bo-lines-host"></div><div style="height:16px"></div>';
+        }).join('') + '</tbody></table></div>' +
+        (RG && pk.intraL.length ? '<h3 class="t4-h3">Régión belüli viszonylatok (két irány, a 15 legtöbb jegy)</h3><div class="table-wrap"><table class="data-table t4-only"><thead><tr><th>Viszonylat</th><th class="num">Jegy összesen</th><th class="num">Oda (A → B)</th><th class="num">Vissza (B → A)</th><th class="num">Ø km</th></tr></thead><tbody>' +
+          pk.intraL.slice(0, EXPORT_FULL ? Infinity : 15).map(function (e) { return '<tr><td><strong>' + escHtml(e.a) + ' – ' + escHtml(e.b) + '</strong></td><td class="num"><strong>' + fmtInt(e.n) + '</strong></td><td class="num">' + fmtInt(e.ab) + '</td><td class="num">' + fmtInt(e.ba) + '</td><td class="num">' + fmtInt(e.km / e.n) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') +
+        '<div id="bo-lines-host"></div><div style="height:16px"></div>';
       host.innerHTML = h;
       var stage = document.getElementById('bm-stage');
       var W = Math.max(480, Math.round(stage.clientWidth || 760));
@@ -9598,7 +9642,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var agg = bikeOdAgg(t4.odSel);
       var cities = bikeOdCities(agg);
       if (!t4.odDir) t4.odDir = 'both';
-      var pickHtml = '<div class="bm-pick"><input id="bm-city" class="select-control" list="bm-city-list" placeholder="Település kiválasztása…" value="' + escHtml(t4.odPick || '') + '" autocomplete="off">' +
+      var curReg = bikeRegionOf(t4.odPick);
+      var pickHtml = '<div class="bm-pick"><input id="bm-city" class="select-control" list="bm-city-list" placeholder="Település kiválasztása…" value="' + escHtml(curReg ? '' : (t4.odPick || '')) + '" autocomplete="off">' +
+        '<select id="bm-region" class="select-control" style="width:auto;"><option value="">Turisztikai régió…</option>' + Object.keys(BIKE_REGIONS).map(function (r) { return '<option value="' + escHtml(r) + '"' + (r === curReg ? ' selected' : '') + '>' + escHtml(r) + '</option>'; }).join('') + '</select>' +
         '<datalist id="bm-city-list">' + cities.map(function (c) { return '<option value="' + escHtml(c[0]) + '"></option>'; }).join('') + '</datalist>' +
         '<div id="bm-dir" class="segmented seg-sm"><button class="seg-btn' + (t4.odDir === 'both' ? ' active' : '') + '" data-val="both" type="button">Összesen (oda + vissza)</button><button class="seg-btn' + (t4.odDir === 'from' ? ' active' : '') + '" data-val="from" type="button">Innen hova</button><button class="seg-btn' + (t4.odDir === 'to' ? ' active' : '') + '" data-val="to" type="button">Honnan ide</button></div>' +
         (t4.odPick ? '<button id="bm-city-clear" class="btn btn-outline" type="button">× Összes viszonylat</button>' : '<span class="bm-pick-hint">vagy kattints egy pontra a térképen</span>') + '</div>';
