@@ -36,10 +36,11 @@ const map = new Terkep({container: 'terkep', ...mentett, maxPitch: 75, maxZoom: 
 map.addControl(new AttributionControl({compact: true}), 'bottom-right');
 map.addControl(new ScaleControl({maxWidth: 110}), 'bottom-right');
 window.terkep = map;
-map.on('styleimagemissing', e => {
-  const v = ikon(e.id);
-  if (v && !map.hasImage(e.id)) map.addImage(e.id, v.getContext('2d').getImageData(0, 0, v.width, v.height), {pixelRatio: 3});
+map.setMissingStyleImageResolver(id => {
+  const v = ikon(id);
+  if (v && !map.hasImage(id)) map.addImage(id, v.getContext('2d').getImageData(0, 0, v.width, v.height), {pixelRatio: 3});
 });
+setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 5000);
 let netHiba = 0;
 map.on('error', e => {
   console.warn(e.error?.message || e);
@@ -116,7 +117,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ($
 function lap(html) { $('tartalom').innerHTML = html; $('lap').hidden = false; $('lap').scrollTop = 0; $('tartalom').querySelectorAll('[data-ikon]').forEach(e => { const v = ikon(e.dataset.ikon); if (v) e.replaceWith(v); }); }
 $('bezar').onclick = () => $('lap').hidden = true;
 const SZNEV = {kek: 'Kék', piros: 'Piros', sarga: 'Sárga', zold: 'Zöld', lila: 'Lila', fekete: 'Fekete', narancs: 'Narancs', barna: 'Barna', feher: 'Fehér'};
-const ALNEV = {sav: 'sáv', kereszt: 'kereszt', haromszog: 'háromszög', negyzet: 'négyzet', kor: 'körtúra', omega: 'barlang', rom: 'rom', tanosveny: 'tanösvény', emlek: 'emlékhely', forras: 'forrás'};
+const ALNEV = {sav: 'sáv', kereszt: 'kereszt', haromszog: 'háromszög', negyzet: 'négyzet', kor: 'körtúra', omega: 'barlang', rom: 'rom', tanosveny: 'tanösvény', emlek: 'emlékhely', zarandok: 'zarándokút', forras: 'forrás'};
 const PNEV = {forras: 'Forrás', ivoviz: 'Ivóvíz', kilato: 'Kilátó', kilatopont: 'Kilátópont', haz: 'Turistaház', esohaz: 'Esőház', kemping: 'Kemping', barlang: 'Barlang', var: 'Vár, rom', vasut: 'Vasútállomás, megálló', busz: 'Buszmegálló', szerviz: 'Kerékpárszerviz, -bolt'};
 const BNEV = {utvonal: 'Kijelölt kerékpáros útvonal', kerekparut: 'Kerékpárút', sav: 'Kerékpársáv', foldut: 'Földút, ösvény'};
 const BURK = {szilard: 'szilárd burkolat', murva: 'murva, zúzott kő', fold: 'föld'};
@@ -141,6 +142,7 @@ map.on('click', e => {
 });
 
 // --- Offline csomag ---
+const iosSafari = navigator.standalone === false;
 let letoltes = null, allapotKesz = false;
 async function csomagGomb() {
   const a = await F.allapot();
@@ -159,6 +161,7 @@ async function offRajz() {
   if (!d) return;
   const reszek = Object.entries(F.RESZEK).map(([n, c]) => { const r = a.reszek[n]; return `<div class="sor"><div>${c}<small>${r.kesz ? 'letöltve, ' + r.datum.replaceAll('-', '. ') + '.' : 'nincs letöltve'}${r.uj ? ' · van frissebb' : ''}</small></div><span>${r.meret ? mb(r.meret) : ''}</span></div>`; }).join('');
   d.innerHTML = `<p><b>${a.kesz ? 'Magyarország offline: kész' : 'Magyarország még nincs a telefonon'}</b></p>${reszek}` +
+    (iosSafari && !a.kesz ? '<p><b>Előbb tedd ki a főképernyőre</b> (Megosztás › Főképernyőhöz adás), és onnan megnyitva töltsd le: a Safari és a kitett app tárhelye külön van.</p>' : '') +
     (a.online && a.hatra ? `<button class="fo" id="le">${a.kesz ? 'Frissítés' : a.elkezdve ? 'Folytatás' : 'Letöltés'} (${mb(a.hatra)})</button><p><small>Wifin érdemes. Maradjon nyitva az app; ha megszakad, onnan folytatja.</small></p>` : '') +
     (!a.online && !a.kesz ? '<p>A letöltéshez net kell.</p>' : '') +
     (a.kesz || a.elkezdve ? '<button class="mas" id="torles">Letöltött térkép törlése</button>' : '');
@@ -187,7 +190,7 @@ async function letoltesIndul() {
   }
 }
 function jelmagyarazat() {
-  return '<h3>Turistajelzések</h3>' + ['kek-sav', 'piros-kereszt', 'sarga-haromszog', 'zold-negyzet', 'kek-kor', 'piros-rom', 'zold-tanosveny', 'kek-omega'].map(k => { const [s, a] = k.split('-'); return sor(ik('jel-' + k), ALNEV[a][0].toUpperCase() + ALNEV[a].slice(1), a === 'sav' ? 'A vonal színe a jelzés színe' : ''); }).join('') +
+  return '<h3>Turistajelzések</h3>' + ['kek-sav', 'piros-kereszt', 'sarga-haromszog', 'zold-negyzet', 'kek-kor', 'piros-rom', 'zold-tanosveny', 'kek-omega', 'lila-zarandok'].map(k => { const [s, a] = k.split('-'); return sor(ik('jel-' + k), ALNEV[a][0].toUpperCase() + ALNEV[a].slice(1), a === 'sav' ? 'A vonal színe a jelzés színe' : ''); }).join('') +
     '<h3>Kerékpár</h3>' + sor(vonalka(BICAJ + '55', '', 9), 'Kijelölt útvonal') + sor(vonalka(BICAJ), 'Szilárd burkolat') + sor(vonalka(BICAJ, '8 4'), 'Murva, zúzott kő') + sor(vonalka(BICAJ, '3 4'), 'Földút, vagy ismeretlen burkolatú földút') +
     '<p><small>A behajtási tilalom az OSM-ben hiányozhat: a helyszíni tábla az irányadó.</small></p><h3>Pontok</h3>' + Object.entries(PNEV).map(([k, v]) => sor(ik('pont-' + k), v)).join('');
 }

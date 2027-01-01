@@ -120,7 +120,7 @@ function jelRajz(c, szin, alak) {
     negyzet: () => r(5, 5, 10, 10), kor: () => { c.lineWidth = 3; c.beginPath(); c.arc(10, 10, 5, 0, 7); c.stroke(); },
     omega: () => { c.lineWidth = 3; c.beginPath(); c.arc(10, 10, 5, Math.PI, 0); c.lineTo(15, 16); c.moveTo(5, 10); c.lineTo(5, 16); c.stroke(); },
     rom: () => { r(5, 4, 4, 12); r(5, 12, 11, 4); }, tanosveny: () => p([3, 3], [8, 3], [17, 12], [17, 17], [12, 17], [3, 8]),
-    emlek: () => { r(8, 4, 4, 12); r(5, 13, 10, 3); }, forras: () => { c.beginPath(); c.arc(10, 10, 6, 0, 7); c.fill(); }
+    emlek: () => { r(8, 4, 4, 12); r(5, 13, 10, 3); }, zarandok: () => { r(8, 3, 4, 14); r(5, 6, 10, 3); }, forras: () => { c.beginPath(); c.arc(10, 10, 6, 0, 7); c.fill(); }
   }[alak] || (() => r(3, 7, 14, 6)))();
 }
 const PONTOK = {

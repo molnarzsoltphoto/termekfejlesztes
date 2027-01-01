@@ -16,7 +16,7 @@ OSMC_SZIN = {"blue": "kek", "red": "piros", "yellow": "sarga", "green": "zold",
              "purple": "lila", "black": "fekete", "orange": "narancs", "brown": "barna", "white": "feher"}
 # A magyar `jel` címke alakkódja a szín betűje után
 ALAK = {"": "sav", "-": "sav", "+": "kereszt", "3": "haromszog", "4": "negyzet", "q": "kor",
-        "b": "omega", "l": "rom", "t": "tanosveny", "m": "emlek", "f": "forras", "c": "forras"}
+        "b": "omega", "l": "rom", "t": "tanosveny", "m": "emlek", "f": "forras", "c": "kor"}
 OSMC_ALAK = [("bar", "sav"), ("stripe", "sav"), ("cross", "kereszt"), ("triangle", "haromszog"),
              ("rectangle", "negyzet"), ("square", "negyzet"), ("circle", "kor"), ("dot", "kor"),
              ("arch", "omega"), ("L", "rom"), ("backslash", "tanosveny"), ("slash", "tanosveny")]
@@ -83,11 +83,13 @@ class Relaciok(osmium.SimpleHandler):
         if {"hiking", "foot"} & set(fajta):
             j = jelzes(t)
             if j:
-                adat = (j[0], j[1], t.get("name") or "", t.get("network") or "")
+                nev = t.get("name") or ""
+                alak = "zarandok" if j[1] == "emlek" and re.search(r"Mária-út|[Zz]arándok", nev) else j[1]
+                adat = (j[0], alak, nev, t.get("network") or "")
                 for w in utak:
                     self.tura[w].append(adat)
         if {"bicycle", "mtb"} & set(fajta):
-            adat = (t.get("ref") or "", t.get("name") or "", t.get("network") or "", "mtb" if "mtb" in fajta else "ut")
+            adat = ("" if "mtb" in fajta else t.get("ref") or "", t.get("name") or "", t.get("network") or "", "mtb" if "mtb" in fajta else "ut")
             for w in utak:
                 self.bicaj[w].append(adat)
 
