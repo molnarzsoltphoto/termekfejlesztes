@@ -68,7 +68,7 @@ jobs:
           UA="Turaterkep/1.0 (+https://github.com/molnarzsoltphoto/termekfejlesztes)"
           curl -fsSL -A "$UA" --retry 3 -o munka/busz.zip https://gtfs.kti.hu/public-gtfs/volanbusz_gtfs.zip
           curl -fsSL -A "$UA" --retry 3 -o munka/bkk.zip https://go.bkk.hu/api/static/v1/public-gtfs/budapest_gtfs.zip
-          python3 turaterkep/epites/menetrend.py munka/menetrend.bin "MÁV-csoport busz=munka/busz.zip" "BKK=munka/bkk.zip"
+          python3 turaterkep/epites/menetrend.py munka/menetrend.bin "*MÁV-csoport busz=munka/busz.zip" "BKK=munka/bkk.zip"
           mv munka/menetrend.bin munka/ki/menetrend.bin
       - name: Úthálózat az útvonaltervezőhöz
         if: env.RESZEK != 'tura'

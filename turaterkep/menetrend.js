@@ -44,11 +44,14 @@ export class Menetrend {
           p += q;
           const r = p - eltol, k = `${v}|${cel}|${r}`;
           if (r < 0 || r >= 1440 || volt.has(k)) continue;   // a szomszédos kocsiállásokat nem ismételjük
-          volt.add(k); ki.push({p: r, v, cel, faj});
+          volt.add(k); ki.push({p: r, v, cel, faj, m});
         }
       }
     }
-    return ki.sort((a, b) => a.p - b.p || a.v.localeCompare(b.v, 'hu', {numeric: true}));
+    ki.sort((a, b) => a.p - b.p || a.v.localeCompare(b.v, 'hu', {numeric: true}));
+    // Ugyanaz a járat két szomszédos megállóhelyen 1-2 perc különbséggel: csak az első kell
+    const elozo = new Map();
+    return ki.filter(x => { const k = x.v + '|' + x.cel, e = elozo.get(k); if (e && e.m !== x.m && x.p - e.p <= 2) return false; elozo.set(k, x); return true; });
   }
   async ervenyes(forrasok, iso) { const f = await this.fej(); return forrasok.map(i => f.forras[i]).map(([nev, tol, ig]) => ({nev, tol, ig, jo: iso >= tol && iso <= ig})); }
 }

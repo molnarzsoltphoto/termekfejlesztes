@@ -2,6 +2,7 @@
 """Megállónkénti indulások GTFS-ből, offline használatra.
 
 Használat: menetrend.py kimenet.bin NÉV=gtfs.zip [NÉV=gtfs.zip ...]
+A *-gal kezdődő nevű forrásban a cél az utolsó megálló neve (ott a headsign az egész útvonalat írja le).
 Formátum: u32 fejhossz, JSON-fej, majd cellánként (0,1 fok) gzip-JSON.
 Fej: {kezd: első nap, napok: N, maszk: [napok bitjei hexában], forras: [[név, tól, ig]], cella: {"cx_cy": [eltolás, hossz]}}
 Cella: [[megállónév, lon, lat, forrásindex, [[viszonylat, célállomás, fajta, maszkindex, [első perc, különbségek...]], ...]], ...]
@@ -82,7 +83,7 @@ def perc(s):
     return int(o) * 60 + int(p)
 
 
-def feldolgoz(ut, kezd):
+def feldolgoz(ut, kezd, vegall=False):
     z = zipfile.ZipFile(ut)
     m, tol, ig = naptar(z, kezd)
     if not tol:
@@ -108,7 +109,8 @@ def feldolgoz(ut, kezd):
             continue
         r, maszk, cel = jarat[t]
         nev, f = vonal.get(r, ("", "b"))
-        ind[s["stop_id"]][nev, cel or megallo.get(veg, ("",))[0], f, maszk].add(perc(s["departure_time"]))
+        veg = megallo.get(veg, ("",))[0]
+        ind[s["stop_id"]][nev, (veg or cel) if vegall else (cel or veg), f, maszk].add(perc(s["departure_time"]))
         db += 1
     print(f"{ut}: {len(jarat)} járat, {len(ind)} megálló, {db} indulás, {tol} – {ig}", flush=True)
     return megallo, ind, tol, ig
@@ -119,7 +121,8 @@ def main(ki, *forrasok):
     maszkok, cellak, fej = {}, defaultdict(list), []
     for i, f in enumerate(forrasok):
         nev, ut = f.split("=", 1)
-        megallo, ind, tol, ig = feldolgoz(ut, kezd)
+        megallo, ind, tol, ig = feldolgoz(ut, kezd, nev.startswith("*"))
+        nev = nev.lstrip("*")
         fej.append([nev, tol.isoformat(), ig.isoformat()])
         for sid, cs in ind.items():
             n, lon, lat = megallo[sid]
