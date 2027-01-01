@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      RESZEK: ${{ inputs.reszek || ((github.event_name == 'push' || github.event.schedule == '43 2 1 * *') && 'graf') || 'tura' }}
+      RESZEK: ${{ inputs.reszek || (github.event.schedule == '43 2 1 * *' && 'graf') || 'tura' }}
       GH_TOKEN: ${{ github.token }}
       BBOX: 16.05,45.70,22.95,48.62
     steps:
@@ -62,6 +62,14 @@ jobs:
         run: |
           python3 turaterkep/epites/leiras.py munka/hungary.osm.pbf munka/leiras.json
           mv munka/leiras.json munka/ki/leiras.json
+      - name: Menetrendek
+        continue-on-error: true   # ha egy forrás nem elérhető, a korábbi menetrend marad
+        run: |
+          UA="Turaterkep/1.0 (+https://github.com/molnarzsoltphoto/termekfejlesztes)"
+          curl -fsSL -A "$UA" --retry 3 -o munka/busz.zip https://gtfs.kti.hu/public-gtfs/volanbusz_gtfs.zip
+          curl -fsSL -A "$UA" --retry 3 -o munka/bkk.zip https://go.bkk.hu/api/static/v1/public-gtfs/budapest_gtfs.zip
+          python3 turaterkep/epites/menetrend.py munka/menetrend.bin "MÁV-csoport busz=munka/busz.zip" "BKK=munka/bkk.zip"
+          mv munka/menetrend.bin munka/ki/menetrend.bin
       - name: Úthálózat az útvonaltervezőhöz
         if: env.RESZEK != 'tura'
         run: |

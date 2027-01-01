@@ -17,7 +17,7 @@ export function tervezo({map, demCsempe, uzen, hely, mod, haromd, lapZar, ebrenB
   // --- Adat ---
   let halo, haloKulcs;
   async function halozat() {
-    const g = await F.grafForras();
+    const g = await F.reszForras('graf');
     if (haloKulcs !== g.kulcs) { halo = new Halozat(g.olvas); haloKulcs = g.kulcs; szakaszok.clear(); }
     return halo;
   }

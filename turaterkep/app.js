@@ -3,6 +3,7 @@ import * as F from './forras.js';
 import {stilus, nezet, ikon, BICAJ, MAGASSAG} from './stilus.js';
 import {TAJAK, foldtan} from './hegyek.js';
 import {tervezo} from './terv.js';
+import {Menetrend, nap} from './menetrend.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -164,8 +165,40 @@ map.on('click', e => {
   }
   const fej = reszletes(e.point, r);
   const html = fej.html + [...ki.pont.filter(p => !fej.nevek.some(n => n && p.includes(esc(n)))), ...(mod === 'bicaj' ? [...ki.bicaj, ...ki.tura] : [...ki.tura, ...ki.bicaj])].slice(0, 12).join('');
-  if (html) lap(html); else $('lap').hidden = true;
+  const meg = talalt.find(f => f.sourceLayer === 'pont' && ['busz', 'vasut'].includes(f.properties.faj));
+  if (html) { lap(meg ? html + '<div id="mrend"></div>' : html); if (meg) menetrend(meg); } else $('lap').hidden = true;
 });
+
+// --- Megállók menetrendje ---
+let mr, mrKulcs;
+const oraperc = p => `${Math.floor(p / 60)}:${String(p % 60).padStart(2, '0')}`;
+async function menetrend(f, eltol = 0, teljes = false) {
+  const d = $('mrend'); if (!d) return;
+  const [lon, lat] = f.geometry.coordinates, vasut = f.properties.faj === 'vasut';
+  if (!d.innerHTML) d.innerHTML = '<h3>Menetrend</h3><p>Betöltés…</p>';
+  const hivatalos = '<p><small>Tervezett menetrend: késés, pótlás és aznapi változás nem látszik. <a href="https://jegy.mav.hu/" target="_blank" rel="noopener">MÁV</a> · <a href="https://go.bkk.hu/" target="_blank" rel="noopener">BKK</a></small></p>';
+  try {
+    const g = await F.reszForras('menetrend');
+    if (mrKulcs !== g.kulcs) { mr = new Menetrend(g.olvas); mrKulcs = g.kulcs; }
+    const vonat = vasut ? await mr.megallok(lon, lat, 300, 'vhm') : [], busz = await mr.megallok(lon, lat, vasut ? 200 : 120, 'btmk'), m = [...vonat, ...busz];
+    const most = new Date(), n = new Date(most.getFullYear(), most.getMonth(), most.getDate() + eltol), iso = nap(n), pp = most.getHours() * 60 + most.getMinutes();
+    const mind = await mr.indulasok(m, iso), erv = await mr.ervenyes([...new Set(m.map(x => x.forras))], iso);
+    if (!document.body.contains(d)) return;
+    const utolso = new Map(); mind.forEach((x, i) => utolso.set(x.cel, i));
+    const lista = mind.map((x, i) => ({...x, utolso: utolso.get(x.cel) === i})).filter(x => teljes || eltol || x.p >= pp), mutat = teljes ? lista : lista.slice(0, 8);
+    const lejart = erv.filter(e => !e.jo);
+    d.innerHTML = `<h3>${vasut && !vonat.length ? 'Busz az állomásnál' : 'Menetrend'}</h3>` +
+      (vasut && !vonat.length ? '<p>A vonatok menetrendje még nincs a csomagban.</p>' : '') +
+      (!m.length ? (vasut ? '' : '<p>Ehhez a megállóhoz nincs menetrendi adat.</p>') :
+        `<div class="mnap"><button id="melo" aria-label="Előző nap"${eltol <= 0 ? ' disabled' : ''}>‹</button><b>${eltol === 0 ? 'Ma, ' : eltol === 1 ? 'Holnap, ' : ''}${n.toLocaleDateString('hu-HU', {month: 'short', day: 'numeric', weekday: 'short'})}</b><button id="mkov" aria-label="Következő nap">›</button></div>` +
+        (lejart.length ? `<p class="hiba">${lejart.map(e => `${esc(e.nev)}: erre a napra nincs adat (érvényes: ${e.tol.replaceAll('-', '. ')}. – ${e.ig.replaceAll('-', '. ')}.)`).join('<br>')} Frissítsd a térképet.</p>` : '') +
+        (mutat.length ? `<div class="mlista">${mutat.map(x => `<div><time>${oraperc(x.p)}</time><b>${esc(x.v)}</b><span>${esc(x.cel)}${x.utolso ? ' <em>utolsó</em>' : ''}</span></div>`).join('')}</div>` : lejart.length === erv.length ? '' : `<p>${eltol ? 'Ezen a napon nem indul járat.' : mind.length ? 'Ma már nem indul több járat.' : 'Ma nem indul járat.'}</p>`) +
+        (teljes || mind.length > mutat.length ? `<button class="mas" id="mtelj">${teljes ? 'Csak a következők' : `Teljes nap (${mind.length} indulás)`}</button>` : '')) + hivatalos;
+    $('melo') && ($('melo').onclick = () => menetrend(f, eltol - 1, teljes));
+    $('mkov') && ($('mkov').onclick = () => menetrend(f, eltol + 1, teljes));
+    $('mtelj') && ($('mtelj').onclick = () => menetrend(f, eltol, !teljes));
+  } catch (e) { if (document.body.contains(d)) d.innerHTML = `<h3>Menetrend</h3><p>${esc(e.message)}</p>` + hivatalos; }
+}
 
 // A koppintott hegység, csúcs vagy látnivaló részletes leírása
 function reszletes(p, r) {
