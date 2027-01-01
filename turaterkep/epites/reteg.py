@@ -101,7 +101,8 @@ class Kiiro(osmium.SimpleHandler):
 
     def ir(self, reteg, geom, prop, minz):
         prop = {k: v for k, v in prop.items() if v not in ("", None)}
-        self.f[reteg].write(json.dumps({"type": "Feature", "tippecanoe": {"minzoom": minz}, "properties": prop,
+        prop["m"] = minz  # legkisebb nagyítás; a csempézéskor a csempez.sh szűrője használja
+        self.f[reteg].write(json.dumps({"type": "Feature", "properties": prop,
                                         "geometry": geom}, ensure_ascii=False, separators=(",", ":")) + "\n")
         self.db[reteg] += 1
 

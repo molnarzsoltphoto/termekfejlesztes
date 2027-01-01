@@ -27,6 +27,9 @@ jobs:
       BBOX: 16.05,45.70,22.95,48.62
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: env.RESZEK != 'tura'
+        with: {distribution: temurin, java-version: '25'}
       - name: Eszközök
         run: |
           sudo apt-get update -q && sudo apt-get install -yq tippecanoe
@@ -37,16 +40,14 @@ jobs:
       - name: Túra- és bicajréteg
         run: |
           python3 turaterkep/epites/reteg.py munka/hungary.osm.pbf munka/reteg
-          tippecanoe -q -o munka/ki/tura.pmtiles -Z6 -z14 -r1 --no-feature-limit --no-tile-size-limit \
-            --simplification=4 --no-tiny-polygon-reduction \
-            -L tura:munka/reteg/tura.geojsonl -L bicaj:munka/reteg/bicaj.geojsonl -L pont:munka/reteg/pont.geojsonl
+          bash turaterkep/epites/csempez.sh munka/reteg munka/ki/tura.pmtiles
           ls -l munka/ki
       - name: Alaptérkép
         if: env.RESZEK != 'tura'
         run: |
           curl -fL --retry 3 -o munka/planetiler.jar https://github.com/onthegomap/planetiler/releases/latest/download/planetiler.jar
           cd munka
-          "$JAVA_HOME_21_X64/bin/java" -Xmx10g -jar planetiler.jar --download --osm-path=hungary.osm.pbf \
+          java -Xmx10g -jar planetiler.jar --download --osm-path=hungary.osm.pbf \
             --area=hungary --bounds=$BBOX --exclude-layers=housenumber --languages=hu --output=ki/alap.pmtiles --force
       - name: Domborzat
         if: env.RESZEK == 'minden'
