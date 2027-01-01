@@ -214,15 +214,16 @@ async function menetrend(f, eltol = 0, teljes = false, tip = null) {
     const lista = mind.map((x, i) => ({...x, utolso: x.p >= 720 && utolso.get(x.cel) === i})).filter(x => teljes || eltol || x.p >= pp), mutat = teljes ? lista : lista.slice(0, 8);
     const lejart = erv.filter(e => !e.jo);
     d.innerHTML = `<h3>Menetrend</h3>` +
-      (vasut && !vonat.length ? '<p>Ehhez az állomáshoz nincs vonatmenetrend a csomagban.</p>' : '') +
+      (vasut && !vonat.length ? '<p>Ehhez a megállóhoz nincs vonatmenetrend (a kisvasutak nincsenek benne).</p>' : '') +
       (vonat.length && busz.length ? `<div class="valto mtip"><button data-tip="vonat" aria-pressed="${tip === 'vonat'}">Vonat, HÉV</button><button data-tip="busz" aria-pressed="${tip === 'busz'}">Busz</button></div>` : '') +
       (!m.length ? (vasut ? '' : '<p>Ehhez a megállóhoz nincs menetrendi adat.</p>') :
-        `<div class="mnap"><button id="melo" aria-label="Előző nap"${eltol <= 0 ? ' disabled' : ''}>‹</button><b>${eltol === 0 ? 'Ma, ' : eltol === 1 ? 'Holnap, ' : ''}${n.toLocaleDateString('hu-HU', {month: 'short', day: 'numeric', weekday: 'short'})}</b><button id="mkov" aria-label="Következő nap">›</button></div>` +
+        `<div class="mnap"><button id="melo" aria-label="Előző nap"${eltol <= 0 ? ' disabled' : ''}>‹</button><b>${eltol === 0 ? 'Ma, ' : eltol === 1 ? 'Holnap, ' : ''}${n.toLocaleDateString('hu-HU', {month: 'short', day: 'numeric', weekday: 'short'})} ▾<input type="date" id="mdat" aria-label="Nap kiválasztása" value="${iso}" min="${nap(most)}"></b><button id="mkov" aria-label="Következő nap">›</button></div>` +
         (lejart.length ? `<p class="hiba">${lejart.map(e => `${esc(e.nev)}: erre a napra nincs adat (érvényes: ${e.tol.replaceAll('-', '. ')}. – ${e.ig.replaceAll('-', '. ')}.)`).join('<br>')} ${lejart.every(e => iso < e.tol) ? 'Addig a hivatalos utastájékoztatót nézd.' : 'Frissítsd a térképet.'}</p>` : '') +
         (mutat.length ? `<div class="mlista">${mutat.map(x => `<div><time>${oraperc(x.p)}</time><b>${esc(x.v)}</b><span>${esc(x.cel)}${x.utolso ? ' <em>utolsó</em>' : ''}</span></div>`).join('')}</div>${mutat.some(x => x.v.endsWith('*')) ? '<p><small>* Csak bizonyos napokon jár: indulás előtt nézd meg a hivatalos menetrendben.</small></p>' : ''}` : lejart.length === erv.length ? '' : `<p>${eltol ? 'Ezen a napon nem indul járat.' : mind.length ? 'Ma már nem indul több járat.' : 'Ma nem indul járat.'}</p>`) +
         (teljes || mind.length > mutat.length ? `<button class="mas" id="mtelj">${teljes ? 'Csak a következők' : `Teljes nap (${mind.length} indulás)`}</button>` : '')) + hivatalos;
     $('melo') && ($('melo').onclick = () => menetrend(f, eltol - 1, teljes, tip));
     $('mkov') && ($('mkov').onclick = () => menetrend(f, eltol + 1, teljes, tip));
+    $('mdat') && ($('mdat').onchange = e => { const q = e.target.value; if (q) menetrend(f, Math.max(0, Math.round((new Date(q + 'T12:00') - new Date(nap(most) + 'T12:00')) / 864e5)), teljes, tip); });
     $('mtelj') && ($('mtelj').onclick = () => menetrend(f, eltol, !teljes, tip));
     d.querySelectorAll('[data-tip]').forEach(b => b.onclick = () => menetrend(f, eltol, teljes, b.dataset.tip));
   } catch (e) { if (document.body.contains(d)) d.innerHTML = `<h3>Menetrend</h3><p>${esc(e.message)}</p>` + hivatalos; }
