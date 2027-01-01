@@ -30,6 +30,7 @@ export function stilus(szintvonalUrl) {
         attribution: '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a>, Copernicus'},
       dem: {type: 'raster-dem', tiles: ['tt://domborzat/{z}/{x}/{y}'], tileSize: 512, maxzoom: 12, encoding: 'terrarium'},
       utv: {type: 'geojson', data: {type: 'FeatureCollection', features: []}},
+      megallo: {type: 'geojson', data: {type: 'FeatureCollection', features: []}},
       latni: {type: 'geojson', data: {type: 'FeatureCollection', features: []}},
       tajak: {type: 'geojson', data: {type: 'FeatureCollection', features: TAJAK.map(t => ({type: 'Feature', properties: {nev: t.t}, geometry: {type: 'Point', coordinates: t.f}}))}},
       szint: {type: 'vector', tiles: [szintvonalUrl], maxzoom: 15}
@@ -91,6 +92,8 @@ export function stilus(szintvonalUrl) {
         layout: {'icon-image': ['concat', 'pont-', ['get', 'faj']], 'icon-size': z(10, .7, 16, 1), 'text-field': ['step', ['zoom'], '', 13, ['coalesce', ['get', 'nev'], '']],
           'text-font': F, 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8,
           'symbol-sort-key': ['match', ['get', 'faj'], 'vasut', 0, 'kilato', 1, 'forras', 2, 'haz', 3, 'busz', 9, 5]}, paint: {'text-color': '#33302a', ...halo}},
+      {id: 'megallo', type: 'symbol', source: 'megallo', minzoom: 14, layout: {'icon-image': 'pont-busz', 'icon-size': z(14, .8, 16, 1), 'icon-overlap': ['step', ['zoom'], 'never', 15, 'always'],
+        'text-field': ['step', ['zoom'], '', 15, ['get', 'nev']], 'text-font': F, 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8}, paint: {'text-color': '#2c4f70', ...halo}},
       {id: 'pont-szerviz', type: 'symbol', source: 'tura', 'source-layer': 'pont', minzoom: 12, filter: g('faj', 'szerviz'), layout: {visibility: 'none', 'icon-image': 'pont-szerviz'}},
       {id: 't-jel', type: 'symbol', source: 'tura', 'source-layer': 'tura', minzoom: 12,
         layout: {'symbol-placement': 'line', 'symbol-spacing': 190, 'icon-image': ['concat', 'jel-', ['get', 'szin'], '-', ['get', 'alak']],
