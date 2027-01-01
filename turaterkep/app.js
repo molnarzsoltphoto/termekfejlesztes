@@ -1,6 +1,7 @@
 import {Map as Terkep, Marker, ScaleControl, AttributionControl, addProtocol} from './lib/maplibre-gl.mjs';
 import * as F from './forras.js';
-import {stilus, nezet, ikon, SZINEK, BICAJ} from './stilus.js';
+import {stilus, nezet, ikon, BICAJ, MAGASSAG} from './stilus.js';
+import {TAJAK, foldtan} from './hegyek.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -41,12 +42,33 @@ map.setMissingStyleImageResolver(id => {
   if (v && !map.hasImage(id)) map.addImage(id, v.getContext('2d').getImageData(0, 0, v.width, v.height), {pixelRatio: 3});
 });
 setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 5000);
-let netHiba = 0;
+let netHiba = 0, dombHiba = false;
 map.on('error', e => {
   console.warn(e.error?.message || e);
+  if (['arnyek', 'dem'].includes(e.sourceId) && navigator.onLine && !allapotKesz && !dombHiba) { dombHiba = true; uzen('A domborzat online most akadozik. A letöltött országos térképpel biztosan megy.', 7000); }
   if (!navigator.onLine && Date.now() - netHiba > 60000 && !allapotKesz) { netHiba = Date.now(); uzen('Nincs net, és az országos térkép még nincs letöltve.'); }
 });
 map.on('moveend', () => tarol.set('nezet', {center: map.getCenter().toArray(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch()}));
+
+// --- Látnivalók ---
+const RAJTA = new Set(['csucs', 'barlang', 'forras', 'kilato', 'var']);   // ezek a térképrétegben már ikonok
+let leirasok = [];
+async function latnivalok() {
+  try { leirasok = await F.leirasok(); } catch (e) { return console.warn('Nincs leírás', e); }
+  const tesz = () => map.getSource('latni').setData({type: 'FeatureCollection', features: leirasok.flatMap((e, i) => RAJTA.has(e[2]) ? [] :
+    [{type: 'Feature', properties: {i, faj: e[2], nev: e[3], s: i}, geometry: {type: 'Point', coordinates: [e[0], e[1]]}}])});
+  map.getSource('latni') ? tesz() : map.once('style.load', tesz);
+}
+latnivalok();
+const tav = (a, b, c, d) => Math.hypot((a - c) * 75, (b - d) * 111.2);   // km
+const egyszeru = s => (s || '').toLowerCase().replace(/[^a-záéíóöőúüű]/g, '');
+function leirasa(nev, lon, lat, faj) {
+  const n = egyszeru(nev), km = faj === 'csucs' ? 1.2 : .25;
+  const kozel = leirasok.filter(e => tav(e[0], e[1], lon, lat) < km);
+  return kozel.find(e => n && (egyszeru(e[3]).includes(n) || n.includes(egyszeru(e[3])))) || (faj !== 'csucs' && kozel.find(e => e[2] === faj)) || null;
+}
+const wiki = e => `<p class="leiras">${esc(e[5])}</p><p><small>Forrás: <a href="https://hu.wikipedia.org/wiki/${encodeURIComponent(e[4].replaceAll(' ', '_'))}" target="_blank" rel="noopener">Wikipédia: ${esc(e[4])}</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.hu" target="_blank" rel="noopener">CC BY-SA 4.0</a>, rövidítve</small></p>`;
+const foldtanHtml = f => `<h3>Hogyan alakult ki?</h3><p class="leiras">${esc(f.k)}</p><h3>Kőzet</h3><p class="leiras">${esc(f.z)}</p>${f.altalanos ? `<p><small>Általában a hegységre igaz (${esc(f.taj)}); egy-egy csúcson eltérhet.</small></p>` : ''}`;
 
 // --- Nézetek, 3D ---
 let mod = tarol.get('mod') || 'tura', haromd = false;
@@ -118,7 +140,7 @@ function lap(html) { $('tartalom').innerHTML = html; $('lap').hidden = false; $(
 $('bezar').onclick = () => $('lap').hidden = true;
 const SZNEV = {kek: 'Kék', piros: 'Piros', sarga: 'Sárga', zold: 'Zöld', lila: 'Lila', fekete: 'Fekete', narancs: 'Narancs', barna: 'Barna', feher: 'Fehér'};
 const ALNEV = {sav: 'sáv', kereszt: 'kereszt', haromszog: 'háromszög', negyzet: 'négyzet', kor: 'körtúra', omega: 'barlang', rom: 'rom', tanosveny: 'tanösvény', emlek: 'emlékhely', zarandok: 'zarándokút', forras: 'forrás'};
-const PNEV = {forras: 'Forrás', ivoviz: 'Ivóvíz', kilato: 'Kilátó', kilatopont: 'Kilátópont', haz: 'Turistaház', esohaz: 'Esőház', kemping: 'Kemping', barlang: 'Barlang', var: 'Vár, rom', vasut: 'Vasútállomás, megálló', busz: 'Buszmegálló', szerviz: 'Kerékpárszerviz, -bolt'};
+const PNEV = {forras: 'Forrás', ivoviz: 'Ivóvíz', kilato: 'Kilátó', kilatopont: 'Kilátópont', haz: 'Turistaház', esohaz: 'Esőház', kemping: 'Kemping', barlang: 'Barlang', var: 'Vár, rom', kastely: 'Kastély', templom: 'Templom, kápolna', muzeum: 'Múzeum', emlek: 'Műemlék, látnivaló', termeszet: 'Természeti érték', vizeses: 'Vízesés', to: 'Tó', vasut: 'Vasútállomás, megálló', busz: 'Buszmegálló', szerviz: 'Kerékpárszerviz, -bolt'};
 const BNEV = {utvonal: 'Kijelölt kerékpáros útvonal', kerekparut: 'Kerékpárút', sav: 'Kerékpársáv', foldut: 'Földút, ösvény'};
 const BURK = {szilard: 'szilárd burkolat', murva: 'murva, zúzott kő', fold: 'föld'};
 const sor = (ik, cim, al) => `<div class="sor">${ik}<div>${esc(cim)}${al ? `<small>${esc(al)}</small>` : ''}</div></div>`;
@@ -137,9 +159,26 @@ map.on('click', e => {
     else if (sourceLayer === 'tura') ki.tura.push(sor(ik(`jel-${p.szin}-${p.alak}`), `${SZNEV[p.szin]} ${ALNEV[p.alak] || ''}`, p.nev));
     else ki.bicaj.push(sor(vonalka(BICAJ, {murva: '8 4', fold: '3 4'}[p.burk]), [p.ref, p.nev].filter(Boolean).join(' – ') || BNEV[p.faj], [(p.ref || p.nev) && BNEV[p.faj], BURK[p.burk] || 'burkolat ismeretlen', p.mtb && 'MTB-nehézség: S' + p.mtb].filter(Boolean).join(' · ')));
   }
-  const html = [...ki.pont, ...(mod === 'bicaj' ? [...ki.bicaj, ...ki.tura] : [...ki.tura, ...ki.bicaj])].slice(0, 12).join('');
+  const fej = reszletes(e.point, r);
+  const html = fej.html + [...ki.pont.filter(p => !fej.nev || !p.includes(esc(fej.nev))), ...(mod === 'bicaj' ? [...ki.bicaj, ...ki.tura] : [...ki.tura, ...ki.bicaj])].slice(0, 12).join('');
   if (html) lap(html); else $('lap').hidden = true;
 });
+
+// A koppintott hegység, csúcs vagy látnivaló részletes leírása
+function reszletes(p, r) {
+  const f = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], {layers: ['csucs', 'latni', 'pont', 'tajnev']})
+    .filter(x => x.layer.id !== 'pont' || leirasa(x.properties.nev, ...x.geometry.coordinates, x.properties.faj))
+    .sort((a, b) => { const q = map.project(a.geometry.coordinates), w = map.project(b.geometry.coordinates); return Math.hypot(q.x - p.x, q.y - p.y) - Math.hypot(w.x - p.x, w.y - p.y); })[0];
+  if (!f) return {html: ''};
+  const a = f.properties, [lon, lat] = f.geometry.coordinates;
+  if (f.layer.id === 'tajnev') { const t = TAJAK.find(t => t.t === a.nev); return {nev: a.nev, html: `<h2>${esc(a.nev)}</h2>` + foldtanHtml(t)}; }
+  if (f.layer.id === 'csucs') {
+    const nev = a.name, l = leirasa(nev, lon, lat, 'csucs'), g = foldtan(nev, lon, lat);
+    return {nev, html: `<h2>${esc(nev)}</h2><p class="al">${[a.ele && a.ele + ' m', g?.taj].filter(Boolean).map(esc).join(' · ')}</p>${l ? wiki(l) : ''}${g ? foldtanHtml(g) : ''}`};
+  }
+  const l = f.layer.id === 'latni' ? leirasok[a.i] : leirasa(a.nev, lon, lat, a.faj);
+  return l ? {nev: a.nev, html: `<h2>${esc(a.nev || l[3])}</h2><p class="al">${esc(PNEV[a.faj] || '')}</p>${wiki(l)}`} : {html: ''};
+}
 
 // --- Offline csomag ---
 const iosSafari = navigator.standalone === false;
@@ -180,6 +219,7 @@ async function letoltesIndul() {
       if ($('lsav')) { $('lsav').value = o ? k / o : 1; $('lszov').textContent = 'Letöltés: ' + sz; }
       $('csomag').hidden = false; $('csomag').textContent = Math.floor(o ? k / o * 100 : 100) + '%';
     });
+    latnivalok();
     uzen('Kész: az egész ország offline is elérhető.');
   } catch (e) {
     uzen(letoltes.signal.aborted ? 'Szünetel. Bármikor folytathatod.' : 'Megszakadt: ' + (e.message || e), 7000);
@@ -190,7 +230,9 @@ async function letoltesIndul() {
   }
 }
 function jelmagyarazat() {
-  return '<h3>Turistajelzések</h3>' + ['kek-sav', 'piros-kereszt', 'sarga-haromszog', 'zold-negyzet', 'kek-kor', 'piros-rom', 'zold-tanosveny', 'kek-omega', 'lila-zarandok'].map(k => { const [s, a] = k.split('-'); return sor(ik('jel-' + k), ALNEV[a][0].toUpperCase() + ALNEV[a].slice(1), a === 'sav' ? 'A vonal színe a jelzés színe' : ''); }).join('') +
+  const also = MAGASSAG[0][0], felso = MAGASSAG.at(-1)[0];
+  return `<h3>Magasság (Domborzat nézet)</h3><div class="skala" style="background:linear-gradient(90deg,${MAGASSAG.map(([m, c]) => `${c} ${(m - also) / (felso - also) * 100}%`).join()})"></div><div class="skalasz"><span>${also} m</span><span>350 m</span><span>700 m</span><span>${felso} m</span></div><p><small>Koppints egy csúcsra vagy hegységnévre: kialakulás és kőzet.</small></p>` +
+    '<h3>Turistajelzések</h3>' + ['kek-sav', 'piros-kereszt', 'sarga-haromszog', 'zold-negyzet', 'kek-kor', 'piros-rom', 'zold-tanosveny', 'kek-omega', 'lila-zarandok'].map(k => { const [s, a] = k.split('-'); return sor(ik('jel-' + k), ALNEV[a][0].toUpperCase() + ALNEV[a].slice(1), a === 'sav' ? 'A vonal színe a jelzés színe' : ''); }).join('') +
     '<h3>Kerékpár</h3>' + sor(vonalka(BICAJ + '55', '', 9), 'Kijelölt útvonal') + sor(vonalka(BICAJ), 'Szilárd burkolat') + sor(vonalka(BICAJ, '8 4'), 'Murva, zúzott kő') + sor(vonalka(BICAJ, '3 4'), 'Földút, vagy ismeretlen burkolatú földút') +
     '<p><small>A behajtási tilalom az OSM-ben hiányozhat: a helyszíni tábla az irányadó.</small></p><h3>Pontok</h3>' + Object.entries(PNEV).map(([k, v]) => sor(ik('pont-' + k), v)).join('');
 }
@@ -198,4 +240,6 @@ $('menu').onclick = menu;
 $('csomag').onclick = menu;
 csomagGomb();
 
+if ('serviceWorker' in navigator && navigator.serviceWorker.controller)
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!letoltes) location.reload(); }, {once: true});   // új appverzió
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline mód nem indult', e));

@@ -56,6 +56,11 @@ jobs:
           python3 turaterkep/epites/reteg.py munka/hungary.osm.pbf munka/reteg
           bash turaterkep/epites/csempez.sh munka/reteg munka/ki/tura.pmtiles
           ls -l munka/ki
+      - name: Látnivalók leírása
+        continue-on-error: true   # ha a Wikipédia nem érhető el, a korábbi leírások maradnak
+        run: |
+          python3 turaterkep/epites/leiras.py munka/hungary.osm.pbf munka/leiras.json
+          mv munka/leiras.json munka/ki/leiras.json
       - name: Alaptérkép
         if: env.RESZEK != 'tura'
         run: |

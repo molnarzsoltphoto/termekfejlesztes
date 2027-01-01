@@ -12,7 +12,8 @@ from pathlib import Path
 
 DARAB = 16 * 1024 * 1024
 # Ennél kisebb fájl hibás építést jelent; ilyenkor nem írjuk felül a jó csomagot
-MINIMUM = {"alap": 100e6, "domborzat": 50e6, "tura": 5e6}
+MINIMUM = {"alap": 100e6, "domborzat": 50e6, "tura": 5e6, "leiras": 3e5}
+KITERJESZTES = {"leiras": "json"}
 
 be, ki = Path(sys.argv[1]), Path(sys.argv[2])
 ki.mkdir(parents=True, exist_ok=True)
@@ -20,7 +21,7 @@ leiro = ki / "csomag.json"
 csomag = json.loads(leiro.read_text()) if leiro.exists() else {"reszek": {}}
 ma = datetime.date.today().isoformat()
 for nev, minimum in MINIMUM.items():
-    f = be / f"{nev}.pmtiles"
+    f = be / f"{nev}.{KITERJESZTES.get(nev, 'pmtiles')}"
     if not f.exists():
         continue
     meret = f.stat().st_size
@@ -33,7 +34,7 @@ for nev, minimum in MINIMUM.items():
             (ki / f"{nev}-{sha[:16]}.bin").write_bytes(adat)
             darabok.append({"f": f"{nev}-{sha[:16]}.bin", "m": len(adat), "sha": sha})
     csomag["reszek"][nev] = {"datum": ma, "meret": meret, "darabok": darabok}
-hianyzo = set(MINIMUM) - set(csomag["reszek"])
+hianyzo = set(MINIMUM) - set(csomag["reszek"]) - {"leiras"}
 if hianyzo:
     sys.exit(f"HIBA: hiányzó rész: {hianyzo}")
 kell = {d["f"] for r in csomag["reszek"].values() for d in r["darabok"]}

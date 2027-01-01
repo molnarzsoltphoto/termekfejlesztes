@@ -1,7 +1,8 @@
 // Térképadat: helyi (letöltött) csomag, ennek hiányában online forrás.
 const ADAT = new URLSearchParams(location.search).get('adat') ||
   'https://raw.githubusercontent.com/molnarzsoltphoto/termekfejlesztes/turaterkep-adat/';
-export const RESZEK = {alap: 'Alaptérkép', domborzat: 'Domborzat', tura: 'Jelzések, bicajutak'};
+export const RESZEK = {alap: 'Alaptérkép', domborzat: 'Domborzat', tura: 'Jelzések, bicajutak', leiras: 'Látnivalók leírása'};
+const ALAPRESZ = ['alap', 'domborzat', 'tura'];   // ezek nélkül nincs használható térkép
 
 // --- IndexedDB ---
 let dbIgeret;
@@ -72,7 +73,7 @@ export function tavoliCsomag(friss) {
   return tavoliIgeret;
 }
 function helyiArchivumok() {
-  for (const nev in RESZEK) {
+  for (const nev of ALAPRESZ) {
     if (helyi.reszek[nev]) archivum[nev] = new pmtiles.PMTiles(new Darabos(nev, helyi.reszek[nev], helyi.darab, true));
     else delete archivum[nev];
   }
@@ -119,9 +120,25 @@ export async function csempe(nev, z, x, y, jel) {
   return online(nev, z, x, y, jel);
 }
 
+// --- Látnivalók leírása ---
+let leirasIgeret, leirasSha;
+export function leirasok() {
+  const r = helyi.reszek.leiras;
+  if (leirasIgeret && leirasSha === r?.darabok[0].sha) return leirasIgeret;
+  leirasSha = r?.darabok[0].sha;
+  leirasIgeret = (async () => {
+    const resz = r || (await tavoliCsomag()).reszek.leiras;
+    if (!resz) return [];
+    const d = await Promise.all(resz.darabok.map(async x => r ? olvas('darab', x.f) : (await fetch(ADAT + x.f)).blob()));
+    return JSON.parse(await new Blob(d).text()).elemek;
+  })();
+  leirasIgeret.catch(() => { leirasIgeret = null; });
+  return leirasIgeret;
+}
+
 // --- Letöltés ---
 export async function allapot() {
-  const kesz = Object.keys(RESZEK).every(n => helyi.reszek[n]);
+  const kesz = ALAPRESZ.every(n => helyi.reszek[n]);
   const van = new Set(await kulcsok('darab').catch(() => []));
   let tavoli = null;
   try { tavoli = await tavoliCsomag(true); } catch { /* nincs net */ }
@@ -131,7 +148,7 @@ export async function allapot() {
     const t = tavoli?.reszek[n], h = helyi.reszek[n];
     const h2 = t ? t.darabok.filter(d => !van.has(d.f)).reduce((s, d) => s + d.m, 0) : 0;
     hatra += h2; ossz += (t || h)?.meret || 0;
-    reszek[n] = {meret: (t || h)?.meret, datum: h?.datum, uj: t && h && t.darabok[0].sha !== h.darabok[0].sha ? t.datum : null, hatra: h2, kesz: !!h};
+    reszek[n] = {meret: (t || h)?.meret, datum: h?.datum, uj: t && (h ? t.darabok[0].sha !== h.darabok[0].sha : kesz) ? t.datum : null, hatra: h2, kesz: !!h};
   }
   return {kesz, online: !!tavoli, reszek, hatra, ossz, elkezdve: !kesz && van.size > 0};
 }
@@ -156,7 +173,7 @@ export async function letolt(jel, halad) {
   await navigator.storage?.persist?.().catch(() => {});
   const van = new Set(await kulcsok('darab'));
   // A túraréteg jön először: az a legkisebb és a legfontosabb
-  const sor = ['tura', 'domborzat', 'alap'].flatMap(n => cs.reszek[n].darabok).filter(d => !van.has(d.f));
+  const sor = ['leiras', 'tura', 'domborzat', 'alap'].flatMap(n => cs.reszek[n]?.darabok || []).filter(d => !van.has(d.f));
   const ossz = sor.reduce((s, d) => s + d.m, 0);
   const {quota, usage} = await navigator.storage?.estimate?.().catch(() => ({})) || {};
   if (quota && quota - usage < ossz) throw new Error(`Kevés a hely: még ${Math.ceil(ossz / 1e6)} MB kell.`);
