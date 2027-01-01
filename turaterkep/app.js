@@ -152,10 +152,11 @@ const ik = n => `<i data-ikon="${esc(n)}"></i>`;
 
 map.on('click', e => {
   if (terv.kattint(e)) return;
-  const r = 12, retegek = ['pont', 'pont-szerviz', 't-vonal', 'b-utvonal', 'b-ut-szilard', 'b-ut-murva', 'b-ut-fold'];
+  const r = 12, retegek = ['pont', 'megallo', 'pont-szerviz', 't-vonal', 'b-utvonal', 'b-ut-szilard', 'b-ut-murva', 'b-ut-fold'];
   const talalt = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], {layers: retegek});
   const lattuk = new Set(), ki = {pont: [], tura: [], bicaj: []};
-  for (const {sourceLayer, properties: p} of talalt) {
+  for (const {sourceLayer: sl, source, properties: p} of talalt) {
+    const sourceLayer = source === 'megallo' ? 'pont' : sl;
     const kulcs = sourceLayer + [p.szin, p.alak, p.nev, p.faj, p.ref, p.burk].join('|');
     if (lattuk.has(kulcs)) continue;
     lattuk.add(kulcs);
@@ -165,12 +166,36 @@ map.on('click', e => {
   }
   const fej = reszletes(e.point, r);
   const html = fej.html + [...ki.pont.filter(p => !fej.nevek.some(n => n && p.includes(esc(n)))), ...(mod === 'bicaj' ? [...ki.bicaj, ...ki.tura] : [...ki.tura, ...ki.bicaj])].slice(0, 12).join('');
-  const meg = talalt.find(f => f.sourceLayer === 'pont' && ['busz', 'vasut'].includes(f.properties.faj));
+  const meg = talalt.find(f => ['pont', 'megallo'].includes(f.layer.id) && ['busz', 'vasut'].includes(f.properties.faj));
   if (html) { lap(meg ? html + '<div id="mrend"></div>' : html); if (meg) menetrend(meg); } else $('lap').hidden = true;
 });
 
 // --- Megállók menetrendje ---
 let mr, mrKulcs;
+async function mrNyit() {
+  const g = await F.reszForras('menetrend');
+  if (mrKulcs !== g.kulcs) { mr = new Menetrend(g.olvas); mrKulcs = g.kulcs; }
+  return mr;
+}
+// Közelről a menetrendi adat megállói látszanak az OSM-ikonok helyett: ott is, ahol az OSM-ből hiányzik
+let megSor = 0;
+async function megallok() {
+  if (map.getZoom() < 13.8) return;
+  const en = ++megSor, b = map.getBounds();
+  try {
+    const m = await mrNyit(), ki = [], volt = new Set();
+    for (let x = Math.floor(b.getWest() * 10); x <= Math.floor(b.getEast() * 10); x++) for (let y = Math.floor(b.getSouth() * 10); y <= Math.floor(b.getNorth() * 10); y++)
+      for (const [nev, lon, lat, , j] of await m.cella(x + '_' + y)) {
+        const k = lon.toFixed(4) + lat.toFixed(4);
+        if (volt.has(k) || !j.some(q => 'btk'.includes(q[2]))) continue;
+        volt.add(k); ki.push({type: 'Feature', properties: {nev, faj: 'busz'}, geometry: {type: 'Point', coordinates: [lon, lat]}});
+      }
+    if (en !== megSor) return;
+    map.getSource('megallo').setData({type: 'FeatureCollection', features: ki});
+    map.setFilter('pont', ['!', ['in', ['get', 'faj'], ['literal', ['szerviz', 'busz']]]]);
+  } catch (e) { console.warn('Nincs menetrend', e.message); }   // marad az OSM-ikon
+}
+map.on('moveend', megallok); map.once('load', megallok);
 const oraperc = p => `${Math.floor(p / 60)}:${String(p % 60).padStart(2, '0')}`;
 async function menetrend(f, eltol = 0, teljes = false) {
   const d = $('mrend'); if (!d) return;
@@ -178,16 +203,15 @@ async function menetrend(f, eltol = 0, teljes = false) {
   if (!d.innerHTML) d.innerHTML = '<h3>Menetrend</h3><p>Betöltés…</p>';
   const hivatalos = '<p><small>Tervezett menetrend: késés, pótlás és aznapi változás nem látszik. <a href="https://jegy.mav.hu/" target="_blank" rel="noopener">MÁV</a> · <a href="https://go.bkk.hu/" target="_blank" rel="noopener">BKK</a></small></p>';
   try {
-    const g = await F.reszForras('menetrend');
-    if (mrKulcs !== g.kulcs) { mr = new Menetrend(g.olvas); mrKulcs = g.kulcs; }
+    await mrNyit();
     const vonat = vasut ? await mr.megallok(lon, lat, 300, 'vhm') : [], busz = await mr.megallok(lon, lat, vasut ? 200 : 120, 'btmk'), m = [...vonat, ...busz];
     const most = new Date(), n = new Date(most.getFullYear(), most.getMonth(), most.getDate() + eltol), iso = nap(n), pp = most.getHours() * 60 + most.getMinutes();
     const mind = await mr.indulasok(m, iso), erv = await mr.ervenyes([...new Set(m.map(x => x.forras))], iso);
     if (!document.body.contains(d)) return;
     const utolso = new Map(); mind.forEach((x, i) => utolso.set(x.cel, i));
-    const lista = mind.map((x, i) => ({...x, utolso: utolso.get(x.cel) === i})).filter(x => teljes || eltol || x.p >= pp), mutat = teljes ? lista : lista.slice(0, 8);
+    const lista = mind.map((x, i) => ({...x, utolso: x.p >= 720 && utolso.get(x.cel) === i})).filter(x => teljes || eltol || x.p >= pp), mutat = teljes ? lista : lista.slice(0, 8);
     const lejart = erv.filter(e => !e.jo);
-    d.innerHTML = `<h3>${vasut && !vonat.length ? 'Busz az állomásnál' : 'Menetrend'}</h3>` +
+    d.innerHTML = `<h3>${vasut && !vonat.length && m.length ? 'Busz az állomásnál' : 'Menetrend'}</h3>` +
       (vasut && !vonat.length ? '<p>A vonatok menetrendje még nincs a csomagban.</p>' : '') +
       (!m.length ? (vasut ? '' : '<p>Ehhez a megállóhoz nincs menetrendi adat.</p>') :
         `<div class="mnap"><button id="melo" aria-label="Előző nap"${eltol <= 0 ? ' disabled' : ''}>‹</button><b>${eltol === 0 ? 'Ma, ' : eltol === 1 ? 'Holnap, ' : ''}${n.toLocaleDateString('hu-HU', {month: 'short', day: 'numeric', weekday: 'short'})}</b><button id="mkov" aria-label="Következő nap">›</button></div>` +
