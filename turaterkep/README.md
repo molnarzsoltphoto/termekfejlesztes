@@ -6,4 +6,4 @@
 - **App:** `index.html`, `app.js`, `stilus.js` (térképrajz), `hegyek.js` (hegységek földtana), `forras.js` (csomag, letöltés), `sw.js`. Módosításkor a `sw.js` `VERZIO`-ját növelni kell, különben a telefonok a régit mutatják.
 - **Adat:** a `turaterkep-adat` ágon, 16 MB-os darabokban. A `Túratérkép adatcsomag` Action építi: hétfőnként a túraréteget, kézi indítással (`alap` / `minden`) a többit. A `main` ágra adat nem kerül.
 - **Források:** OpenStreetMap (ODbL), OpenMapTiles, Mapterhorn/Copernicus 30 m-es domborzat, a leírások a magyar Wikipédia bevezetői (CC BY-SA 4.0, `epites/leiras.py`). Letöltés előtt az alaptérkép az OpenFreeMapről jön.
-- **Következő lépés:** útvonaltervezés (openrouteservice), GPX, letérésjelzés, végigrepülés.
+- **Útvonaltervező:** `utvonal.js` (A*-motor, táv/szint/idő, GPX), `terv.js` (felület, követés, letérésjelzés, végigrepülés). Kulcs és net nélkül, a csomag `graf` részéből dolgozik (`epites/graf.py`, havonta frissül). Gyalogos menetidő: DIN 33466, pihenő nélkül.

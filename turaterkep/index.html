@@ -28,12 +28,17 @@
 </div>
 <div id="jobb">
   <button id="menu" class="gomb" aria-label="Jelmagyarázat és offline térkép"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 8.2 12 13.4l9.5-5.2zM4 12.2l8 4.4 8-4.4M4 16.2l8 4.4 8-4.4"/></svg></button>
+  <button id="terv" class="gomb" aria-label="Útvonaltervezés" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><path d="M8 18.5h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg></button>
   <button id="haromd" class="gomb szoveg" aria-pressed="false">3D</button>
   <button id="eszak" class="gomb" aria-label="Észak felülre" hidden><svg viewBox="0 0 24 24"><path d="m12 3 4.5 9h-9z" fill="#d3201f" stroke="none"/><path d="m12 21 4.5-9h-9z" fill="#777" stroke="none"/></svg></button>
   <button id="hely" class="gomb" aria-label="Saját pozíció" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.5 3L13.5 21z"/></svg></button>
 </div>
-<div id="sav" hidden><span id="savadat"></span><label><input type="checkbox" id="ebren"> Képernyő ébren</label></div>
+<div id="sav" hidden><span id="kovadat" hidden></span><span id="savadat"></span><label><input type="checkbox" id="ebren"> Képernyő ébren</label></div>
 <section id="lap" aria-live="polite" hidden><button id="bezar" aria-label="Bezárás">×</button><div id="tartalom"></div></section>
+<section id="tervlap" aria-label="Útvonaltervezés" hidden><button id="tbezar" aria-label="Bezárás">×</button><div id="tervtart"></div></section>
+<input type="file" id="gpxfajl" hidden>
+<div id="leteres" role="alert" hidden><span id="letszov"></span><div><button id="ujraterv">Új út innen</button><button id="nemit">Rendben</button></div></div>
+<div id="repul" hidden><div><button id="repallj">Szünet</button><button id="repseb" aria-label="Sebesség">1×</button><span id="repadat"></span><button id="repvege">Vége</button></div><input type="range" id="repcsik" min="0" max="1" step="0.001" value="0" aria-label="Haladás az útvonalon"></div>
 <div id="uzenet" role="status" hidden></div>
 </body>
 </html>

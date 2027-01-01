@@ -1,7 +1,7 @@
 // Térképadat: helyi (letöltött) csomag, ennek hiányában online forrás.
 const ADAT = new URLSearchParams(location.search).get('adat') ||
   'https://raw.githubusercontent.com/molnarzsoltphoto/termekfejlesztes/turaterkep-adat/';
-export const RESZEK = {alap: 'Alaptérkép', domborzat: 'Domborzat', tura: 'Jelzések, bicajutak', leiras: 'Látnivalók leírása'};
+export const RESZEK = {alap: 'Alaptérkép', domborzat: 'Domborzat', tura: 'Jelzések, bicajutak', leiras: 'Látnivalók leírása', graf: 'Útvonaltervező'};
 const ALAPRESZ = ['alap', 'domborzat', 'tura'];   // ezek nélkül nincs használható térkép
 
 // --- IndexedDB ---
@@ -120,6 +120,21 @@ export async function csempe(nev, z, x, y, jel) {
   return online(nev, z, x, y, jel);
 }
 
+// --- Útvonaltervező úthálózata, mentett útvonalak ---
+export async function grafForras() {
+  let r = helyi.reszek.graf, darab = helyi.darab;
+  const h = !!r;
+  if (!h) {
+    const c = await tavoliCsomag().catch(() => { throw new Error('Az offline tervezéshez nyomd meg a „Térképfrissítés” vagy „Letöltés” gombot, amíg van net.'); });
+    r = c.reszek.graf; darab = c.darab;
+    if (!r) throw new Error('Az útvonaltervező adata még készül.');
+  }
+  const d = new Darabos('graf', r, darab, h);
+  return {kulcs: d.getKey(), olvas: async (o, l) => (await d.getBytes(o, l)).data};
+}
+export const kvOlvas = k => olvas('meta', 'kv:' + k);
+export const kvMent = (k, v) => ment('meta', 'kv:' + k, v);
+
 // --- Látnivalók leírása ---
 let leirasIgeret, leirasSha;
 export function leirasok() {
@@ -173,7 +188,7 @@ export async function letolt(jel, halad) {
   await navigator.storage?.persist?.().catch(() => {});
   const van = new Set(await kulcsok('darab'));
   // A túraréteg jön először: az a legkisebb és a legfontosabb
-  const sor = ['leiras', 'tura', 'domborzat', 'alap'].flatMap(n => cs.reszek[n]?.darabok || []).filter(d => !van.has(d.f));
+  const sor = ['leiras', 'tura', 'graf', 'domborzat', 'alap'].flatMap(n => cs.reszek[n]?.darabok || []).filter(d => !van.has(d.f));
   const ossz = sor.reduce((s, d) => s + d.m, 0);
   const {quota, usage} = await navigator.storage?.estimate?.().catch(() => ({})) || {};
   if (quota && quota - usage < ossz) throw new Error(`Kevés a hely: még ${Math.ceil(ossz / 1e6)} MB kell.`);

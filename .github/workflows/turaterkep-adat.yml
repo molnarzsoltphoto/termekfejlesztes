@@ -4,12 +4,13 @@ name: Túratérkép adatcsomag
 on:
   schedule:
     - cron: '17 2 * * 1'   # hétfő hajnal: csak a túra- és bicajréteg
+    - cron: '43 2 1 * *'   # havonta: az útvonaltervező úthálózata is
   workflow_dispatch:
     inputs:
       reszek:
         description: Mit építsen újra?
         type: choice
-        options: [tura, alap, minden]
+        options: [tura, graf, alap, minden]
         default: tura
   push:
     branches-ignore: [main, turaterkep-adat]
@@ -22,13 +23,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      RESZEK: ${{ inputs.reszek || 'tura' }}
+      RESZEK: ${{ inputs.reszek || ((github.event_name == 'push' || github.event.schedule == '43 2 1 * *') && 'graf') || 'tura' }}
       GH_TOKEN: ${{ github.token }}
       BBOX: 16.05,45.70,22.95,48.62
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        if: env.RESZEK != 'tura'
+        if: env.RESZEK == 'alap' || env.RESZEK == 'minden'
         with: {distribution: temurin, java-version: '25'}
       - name: Eszközök
         run: |
@@ -61,8 +62,13 @@ jobs:
         run: |
           python3 turaterkep/epites/leiras.py munka/hungary.osm.pbf munka/leiras.json
           mv munka/leiras.json munka/ki/leiras.json
-      - name: Alaptérkép
+      - name: Úthálózat az útvonaltervezőhöz
         if: env.RESZEK != 'tura'
+        run: |
+          pip install --break-system-packages -q numpy
+          python3 turaterkep/epites/graf.py munka/hungary.osm.pbf munka/ki/graf.bin
+      - name: Alaptérkép
+        if: env.RESZEK == 'alap' || env.RESZEK == 'minden'
         run: |
           curl -fL --retry 3 -o munka/planetiler.jar https://github.com/onthegomap/planetiler/releases/latest/download/planetiler.jar
           cd munka

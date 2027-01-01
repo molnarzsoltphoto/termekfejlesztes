@@ -2,6 +2,7 @@ import {Map as Terkep, Marker, ScaleControl, AttributionControl, addProtocol} fr
 import * as F from './forras.js';
 import {stilus, nezet, ikon, BICAJ, MAGASSAG} from './stilus.js';
 import {TAJAK, foldtan} from './hegyek.js';
+import {tervezo} from './terv.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -112,6 +113,7 @@ function pozicio(p) {
   if (irany == null && c.heading != null && c.speed > .7) { elem.firstChild.classList.add('irany'); jelolo.setRotation(c.heading); }
   $('sav').hidden = false;
   $('savadat').textContent = [c.altitude != null ? `${Math.round(c.altitude)} m tszf.` : null, `±${Math.round(c.accuracy)} m`].filter(Boolean).join(' · ');
+  terv.helyzet(c);
   if (koveti) map.easeTo({center: hely, zoom: elso ? Math.max(map.getZoom(), 14.5) : map.getZoom(), duration: 700});
 }
 function koves(be) { koveti = be; $('hely').setAttribute('aria-pressed', be); }
@@ -123,7 +125,7 @@ $('hely').onclick = () => {
   iranytu();
   figyelo = navigator.geolocation.watchPosition(pozicio, h => {
     if (h.code === 1) { helyLe(); uzen('A helymeghatározás tiltva van. Engedélyezd: Beállítások › Adatvédelem › Helymeghatározás › Safari.', 8000); }
-    else uzen('Még nincs GPS-jel.');
+    else if (!utolso) uzen('Még nincs GPS-jel.');
   }, {enableHighAccuracy: true, maximumAge: 2000, timeout: 30000});
 };
 map.on('dragstart', () => { if (figyelo != null) koves(false); });
@@ -148,6 +150,7 @@ const vonalka = (sz, d = '', v = 4) => `<svg viewBox="0 0 40 12" aria-hidden="tr
 const ik = n => `<i data-ikon="${esc(n)}"></i>`;
 
 map.on('click', e => {
+  if (terv.kattint(e)) return;
   const r = 12, retegek = ['pont', 'pont-szerviz', 't-vonal', 'b-utvonal', 'b-ut-szilard', 'b-ut-murva', 'b-ut-fold'];
   const talalt = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], {layers: retegek});
   const lattuk = new Set(), ki = {pont: [], tura: [], bicaj: []};
@@ -183,6 +186,11 @@ function egyReszlet(f) {
   const l = f.layer.id === 'latni' ? leirasok[a.i] : leirasa(a.nev, lon, lat, a.faj);
   return l ? {nev: a.nev, html: `<h2>${esc(a.nev || l[3])}</h2><p class="al">${esc(PNEV[a.faj] || '')}</p>${wiki(l)}`} : {html: ''};
 }
+
+// --- Útvonaltervező ---
+const terv = tervezo({map, uzen, mod: () => mod, demCsempe: (z, x, y) => szint.manager.fetchAndParseTile(z, x, y, new AbortController()),
+  hely: be => { if (be && !(figyelo != null && koveti)) $('hely').click(); return utolso; },
+  haromd: be => haromdBe(be), lapZar: () => $('lap').hidden = true, ebrenBe: () => { $('ebren').checked = true; ebren(true); }});
 
 // --- Offline csomag ---
 const iosSafari = navigator.standalone === false;
