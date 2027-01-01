@@ -51,11 +51,11 @@ map.on('error', e => {
 map.on('moveend', () => tarol.set('nezet', {center: map.getCenter().toArray(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch()}));
 
 // --- Látnivalók ---
-const RAJTA = new Set(['csucs', 'barlang', 'forras', 'kilato', 'var']);   // ezek a térképrétegben már ikonok
 let leirasok = [];
 async function latnivalok() {
   try { leirasok = await F.leirasok(); } catch (e) { return console.warn('Nincs leírás', e); }
-  const tesz = () => map.getSource('latni').setData({type: 'FeatureCollection', features: leirasok.flatMap((e, i) => RAJTA.has(e[2]) ? [] :
+  const tesz = () => map.getSource('latni').setData({type: 'FeatureCollection', features: leirasok.flatMap((e, i) => e[2] === 'csucs' ? [] :   // a csúcsoknak saját rétegük van; az ismétlődő ikonokat az ütközésvizsgálat rejti el
+    
     [{type: 'Feature', properties: {i, faj: e[2], nev: e[3], s: i}, geometry: {type: 'Point', coordinates: [e[0], e[1]]}}])});
   map.getSource('latni') ? tesz() : map.once('style.load', tesz);
 }
@@ -160,7 +160,7 @@ map.on('click', e => {
     else ki.bicaj.push(sor(vonalka(BICAJ, {murva: '8 4', fold: '3 4'}[p.burk]), [p.ref, p.nev].filter(Boolean).join(' – ') || BNEV[p.faj], [(p.ref || p.nev) && BNEV[p.faj], BURK[p.burk] || 'burkolat ismeretlen', p.mtb && 'MTB-nehézség: S' + p.mtb].filter(Boolean).join(' · ')));
   }
   const fej = reszletes(e.point, r);
-  const html = fej.html + [...ki.pont.filter(p => !fej.nev || !p.includes(esc(fej.nev))), ...(mod === 'bicaj' ? [...ki.bicaj, ...ki.tura] : [...ki.tura, ...ki.bicaj])].slice(0, 12).join('');
+  const html = fej.html + [...ki.pont.filter(p => !fej.nevek.some(n => n && p.includes(esc(n)))), ...(mod === 'bicaj' ? [...ki.bicaj, ...ki.tura] : [...ki.tura, ...ki.bicaj])].slice(0, 12).join('');
   if (html) lap(html); else $('lap').hidden = true;
 });
 
@@ -168,8 +168,12 @@ map.on('click', e => {
 function reszletes(p, r) {
   const f = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], {layers: ['csucs', 'latni', 'pont', 'tajnev']})
     .filter(x => x.layer.id !== 'pont' || leirasa(x.properties.nev, ...x.geometry.coordinates, x.properties.faj))
-    .sort((a, b) => { const q = map.project(a.geometry.coordinates), w = map.project(b.geometry.coordinates); return Math.hypot(q.x - p.x, q.y - p.y) - Math.hypot(w.x - p.x, w.y - p.y); })[0];
-  if (!f) return {html: ''};
+    .sort((a, b) => { const q = map.project(a.geometry.coordinates), w = map.project(b.geometry.coordinates); return Math.hypot(q.x - p.x, q.y - p.y) - Math.hypot(w.x - p.x, w.y - p.y); });
+  // Egy helyen csúcs és látnivaló is lehet: mindkettőből a legközelebbi
+  const ki = [f.find(x => ['csucs', 'tajnev'].includes(x.layer.id)), f.find(x => ['latni', 'pont'].includes(x.layer.id))].filter(Boolean).map(egyReszlet).filter(x => x.html);
+  return {nevek: ki.map(x => x.nev), html: ki.map(x => x.html).join('<hr>')};
+}
+function egyReszlet(f) {
   const a = f.properties, [lon, lat] = f.geometry.coordinates;
   if (f.layer.id === 'tajnev') { const t = TAJAK.find(t => t.t === a.nev); return {nev: a.nev, html: `<h2>${esc(a.nev)}</h2>` + foldtanHtml(t)}; }
   if (f.layer.id === 'csucs') {

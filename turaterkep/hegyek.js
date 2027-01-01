@@ -76,7 +76,7 @@ export const TAJAK = [
 ];
 // Egyes hegyek, ahol a kőzet eltér a környezetétől, vagy önállóan is érdekes
 export const CSUCSOK = {
-  'Badacsony': [17.497, 46.802, 'Tanúhegy: nagyjából 3,5 millió éve itt bazaltvulkán működött. A lávasapka megvédte az alatta lévő laza homokot és agyagot, miközben a környező térszín lepusztult.', 'Bazalt, peremén oszlopos kőzsákokkal; alatta pannóniai homok és agyag.'],
+  'Badacsony': [17.497, 46.802, 'Tanúhegy: néhány millió éve itt bazaltvulkán működött. A lávasapka megvédte az alatta lévő laza homokot és agyagot, miközben a környező térszín lepusztult.', 'Bazalt, peremén oszlopos kőzsákokkal; alatta pannóniai homok és agyag.'],
   'Szent György-hegy': [17.449, 46.843, 'A Badacsonyhoz hasonló tanúhegy. A lassan hűlő láva összehúzódva hasadt oszlopokra, ezek a bazaltorgonák.', 'Bazalt, alatta pannóniai homok és agyag.'],
   'Csobánc': [17.505, 46.872, 'Bazaltsapkás tanúhegy: a kemény láva óvta meg a lepusztulástól.', 'Bazalt és bazalttufa, alatta laza üledék.'],
   'Gulács': [17.503, 46.832, 'Kúp alakú tanúhegy, egykori bazaltvulkán maradványa.', 'Bazalt, alatta laza üledék.'],
