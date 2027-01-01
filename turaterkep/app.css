@@ -54,3 +54,4 @@ progress{width:100%;height:10px;accent-color:var(--sotet)}
 .mnap{margin-right:42px}
 .mtip{box-shadow:none;background:#eee7d6;margin:0 42px 10px 0}.mtip button{flex:1}
 .mnap b{position:relative;padding:10px 0}#mdat{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}#mdat::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%}
+@media(max-width:699px){#tprof{height:68px}.tkis button{padding-left:10px;padding-right:10px;font-size:14px}}
