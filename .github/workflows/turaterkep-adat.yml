@@ -35,8 +35,14 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -yq tippecanoe
           pip install --break-system-packages -q osmium
           mkdir -p munka/ki
+      - id: nap
+        run: echo "nap=$(date +%F)" >> "$GITHUB_OUTPUT"
+      - id: pbf
+        uses: actions/cache@v4
+        with: {path: munka/hungary.osm.pbf, key: "pbf-${{ steps.nap.outputs.nap }}"}
       - name: OSM-kivonat
-        run: curl -fL --retry 3 -o munka/hungary.osm.pbf https://download.geofabrik.de/europe/hungary-latest.osm.pbf
+        if: steps.pbf.outputs.cache-hit != 'true'
+        run: curl -fsSL --retry 10 --retry-all-errors --retry-delay 30 -o munka/hungary.osm.pbf https://download.geofabrik.de/europe/hungary-latest.osm.pbf
       - name: Túra- és bicajréteg
         run: |
           python3 turaterkep/epites/reteg.py munka/hungary.osm.pbf munka/reteg
