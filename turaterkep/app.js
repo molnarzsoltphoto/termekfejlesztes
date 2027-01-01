@@ -4,6 +4,8 @@ import {stilus, nezet, ikon, BICAJ, MAGASSAG} from './stilus.js';
 import {TAJAK, foldtan} from './hegyek.js';
 import {tervezo} from './terv.js';
 import {Menetrend, nap} from './menetrend.js';
+import {nap2, hm, kod, fok, idojaras} from './ido.js';
+import {keres} from './kereso.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -140,10 +142,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ($
 
 // --- Lap ---
 function lap(html) { $('tartalom').innerHTML = html; $('lap').hidden = false; $('lap').scrollTop = 0; $('tartalom').querySelectorAll('[data-ikon]').forEach(e => { const v = ikon(e.dataset.ikon); if (v) e.replaceWith(v); }); }
-$('bezar').onclick = () => $('lap').hidden = true;
+$('bezar').onclick = () => { $('lap').hidden = true; kjel?.remove(); };
 const SZNEV = {kek: 'Kék', piros: 'Piros', sarga: 'Sárga', zold: 'Zöld', lila: 'Lila', fekete: 'Fekete', narancs: 'Narancs', barna: 'Barna', feher: 'Fehér'};
 const ALNEV = {sav: 'sáv', kereszt: 'kereszt', haromszog: 'háromszög', negyzet: 'négyzet', kor: 'körtúra', omega: 'barlang', rom: 'rom', tanosveny: 'tanösvény', emlek: 'emlékhely', zarandok: 'zarándokút', forras: 'forrás'};
-const PNEV = {forras: 'Forrás', ivoviz: 'Ivóvíz', kilato: 'Kilátó', kilatopont: 'Kilátópont', haz: 'Turistaház', esohaz: 'Esőház', kemping: 'Kemping', barlang: 'Barlang', var: 'Vár, rom', kastely: 'Kastély', templom: 'Templom, kápolna', muzeum: 'Múzeum', emlek: 'Műemlék, látnivaló', termeszet: 'Természeti érték', vizeses: 'Vízesés', to: 'Tó', vasut: 'Vasútállomás, megálló', busz: 'Buszmegálló', szerviz: 'Kerékpárszerviz, -bolt'};
+const PNEV = {telepules: 'Település', csucs: 'Csúcs', pont: 'Megadott pont', forras: 'Forrás', ivoviz: 'Ivóvíz', kilato: 'Kilátó', kilatopont: 'Kilátópont', haz: 'Turistaház', esohaz: 'Esőház', kemping: 'Kemping', barlang: 'Barlang', var: 'Vár, rom', kastely: 'Kastély', templom: 'Templom, kápolna', muzeum: 'Múzeum', emlek: 'Műemlék, látnivaló', termeszet: 'Természeti érték', vizeses: 'Vízesés', to: 'Tó', vasut: 'Vasútállomás, megálló', busz: 'Buszmegálló', szerviz: 'Kerékpárszerviz, -bolt'};
 const BNEV = {utvonal: 'Kijelölt kerékpáros útvonal', kerekparut: 'Kerékpárút', sav: 'Kerékpársáv', foldut: 'Földút, ösvény'};
 const BURK = {szilard: 'szilárd burkolat', murva: 'murva, zúzott kő', fold: 'föld'};
 const sor = (ik, cim, al) => `<div class="sor">${ik}<div>${esc(cim)}${al ? `<small>${esc(al)}</small>` : ''}</div></div>`;
@@ -151,6 +153,7 @@ const vonalka = (sz, d = '', v = 4) => `<svg viewBox="0 0 40 12" aria-hidden="tr
 const ik = n => `<i data-ikon="${esc(n)}"></i>`;
 
 map.on('click', e => {
+  kjel?.remove();
   if (terv.kattint(e)) return;
   const r = 12, retegek = ['pont', 'megallo', 'pont-szerviz', 't-vonal', 'b-utvonal', 'b-ut-szilard', 'b-ut-murva', 'b-ut-fold'];
   const talalt = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], {layers: retegek});
@@ -212,14 +215,15 @@ async function menetrend(f, eltol = 0, teljes = false, tip = null) {
     if (!document.body.contains(d)) return;
     const utolso = new Map(); mind.forEach((x, i) => x.v.endsWith('*') || utolso.set(x.cel, i));
     const lista = mind.map((x, i) => ({...x, utolso: x.p >= 720 && utolso.get(x.cel) === i})).filter(x => teljes || eltol || x.p >= pp), mutat = teljes ? lista : lista.slice(0, 8);
-    const lejart = erv.filter(e => !e.jo);
+    const lejart = erv.filter(e => !e.jo), hiany = tip === 'vonat' ? await mr.hianyzik(m, iso) : [];
     d.innerHTML = `<h3>Menetrend</h3>` +
       (vasut && !vonat.length ? '<p>Ehhez a megállóhoz nincs vonatmenetrend (a kisvasutak nincsenek benne).</p>' : '') +
       (vonat.length && busz.length ? `<div class="valto mtip"><button data-tip="vonat" aria-pressed="${tip === 'vonat'}">Vonat, HÉV</button><button data-tip="busz" aria-pressed="${tip === 'busz'}">Busz</button></div>` : '') +
       (!m.length ? (vasut ? '' : '<p>Ehhez a megállóhoz nincs menetrendi adat.</p>') :
         `<div class="mnap"><button id="melo" aria-label="Előző nap"${eltol <= 0 ? ' disabled' : ''}>‹</button><b>${eltol === 0 ? 'Ma, ' : eltol === 1 ? 'Holnap, ' : ''}${n.toLocaleDateString('hu-HU', {month: 'short', day: 'numeric', weekday: 'short'})} ▾<input type="date" id="mdat" aria-label="Nap kiválasztása" value="${iso}" min="${nap(most)}"></b><button id="mkov" aria-label="Következő nap">›</button></div>` +
         (lejart.length ? `<p class="hiba">${lejart.map(e => `${esc(e.nev)}: erre a napra nincs adat (érvényes: ${e.tol.replaceAll('-', '. ')}. – ${e.ig.replaceAll('-', '. ')}.)`).join('<br>')} ${lejart.every(e => iso < e.tol) ? 'Addig a hivatalos utastájékoztatót nézd.' : 'Frissítsd a térképet.'}</p>` : '') +
-        (mutat.length ? `<div class="mlista">${mutat.map(x => `<div><time>${oraperc(x.p)}</time><b>${esc(x.v)}</b><span>${esc(x.cel)}${x.utolso ? ' <em>utolsó</em>' : ''}</span></div>`).join('')}</div>${mutat.some(x => x.v.endsWith('*')) ? '<p><small>* Csak bizonyos napokon jár: indulás előtt nézd meg a hivatalos menetrendben.</small></p>' : ''}` : lejart.length === erv.length ? '' : `<p>${eltol ? 'Ezen a napon nem indul járat.' : mind.length ? 'Ma már nem indul több járat.' : 'Ma nem indul járat.'}</p>`) +
+        (hiany.length ? `<p class="hiba">A ${hiany.map(esc).join(', ')} vonal aznapi menetrendje nincs a csomagban. Nézd meg a hivatalos oldalon.</p>` : '') +
+        (mutat.length ? `<div class="mlista">${mutat.map(x => `<div><time>${oraperc(x.p)}</time><b>${esc(x.v)}</b><span>${esc(x.cel)}${x.utolso ? ' <em>utolsó</em>' : ''}</span></div>`).join('')}</div>${mutat.some(x => x.v.endsWith('*')) ? '<p><small>* Csak bizonyos napokon jár: indulás előtt nézd meg a hivatalos menetrendben.</small></p>' : ''}` : lejart.length === erv.length || hiany.length ? '' : `<p>${eltol ? 'Ezen a napon nem indul járat.' : mind.length ? 'Ma már nem indul több járat.' : 'Ma nem indul járat.'}</p>`) +
         (teljes || mind.length > mutat.length ? `<button class="mas" id="mtelj">${teljes ? 'Csak a következők' : `Teljes nap (${mind.length} indulás)`}</button>` : '')) + hivatalos;
     $('melo') && ($('melo').onclick = () => menetrend(f, eltol - 1, teljes, tip));
     $('mkov') && ($('mkov').onclick = () => menetrend(f, eltol + 1, teljes, tip));
@@ -252,7 +256,64 @@ function egyReszlet(f) {
 // --- Útvonaltervező ---
 const terv = tervezo({map, uzen, mod: () => mod, demCsempe: (z, x, y) => szint.manager.fetchAndParseTile(z, x, y, new AbortController()),
   hely: be => { if (be && !(figyelo != null && koveti)) $('hely').click(); return utolso; },
-  haromd: be => haromdBe(be), lapZar: () => $('lap').hidden = true, ebrenBe: () => { $('ebren').checked = true; ebren(true); }});
+  haromd: be => haromdBe(be), lapZar: () => $('lap').hidden = true, lap, mrNyit, oldalak: PNEV, ebrenBe: () => { $('ebren').checked = true; ebren(true); }});
+
+// --- Keresés ---
+let kjel, kido, ksor = 0;
+function keresZar() { $('keres').hidden = true; $('kszo').blur(); }
+$('keresgomb').onclick = () => { $('lap').hidden = true; $('keres').hidden = false; $('kszo').focus(); $('kszo').select(); };
+$('kzar').onclick = keresZar;
+$('kszo').oninput = () => { clearTimeout(kido); kido = setTimeout(keresRajz, 120); };
+$('kszo').onkeydown = e => { if (e.key === 'Enter') $('ktal').querySelector('button')?.click(); if (e.key === 'Escape') keresZar(); };
+async function keresRajz() {
+  const en = ++ksor, s = $('kszo').value;
+  let t;
+  try { t = await keres(s, map.getCenter().toArray()); } catch (e) { $('ktal').innerHTML = `<p>${esc(e.message)}</p>`; return; }
+  if (en !== ksor) return;
+  $('ktal').innerHTML = t.length ? t.map((e, i) => `<button data-i="${i}">${esc(e.nev)}<small>${[PNEV[e.faj], e.mag && e.mag + ' m', e.telep && e.telep !== e.nev && e.telep, e.d != null && (e.d < 10 ? e.d.toFixed(1).replace('.', ',') : Math.round(e.d)) + ' km'].filter(Boolean).map(esc).join(' · ')}</small></button>`).join('') : s.trim().length > 1 ? '<p>Nincs találat.</p>' : '';
+  $('ktal').scrollTop = 0;
+  $('ktal').querySelectorAll('button').forEach(b => b.onclick = () => talalat(t[b.dataset.i]));
+}
+function talalat(e) {
+  keresZar(); koves(false);
+  const h = [e.lon, e.lat], megallo = ['busz', 'vasut'].includes(e.faj), l = leirasa(e.nev, ...h, e.faj), g = e.faj === 'csucs' ? foldtan(e.nev, ...h) : null;
+  const el = document.createElement('div'); el.innerHTML = '<div class="tal"></div>';
+  kjel?.remove(); kjel = new Marker({element: el, anchor: 'bottom'}).setLngLat(h).addTo(map);
+  map.jumpTo({center: h, zoom: e.faj === 'telepules' ? 13 : 15, padding: {top: 0, bottom: 0, left: 0, right: 0}});
+  map.panBy([0, innerWidth < 700 ? innerHeight * .2 : 0], {duration: 0});
+  lap(`<h2>${esc(e.nev)}</h2><p class="al">${[PNEV[e.faj], e.mag && e.mag + ' m', e.telep !== e.nev && e.telep].filter(Boolean).map(esc).join(' · ')}</p><button class="fo" id="kide">${terv.vanPont() ? 'Hozzáadás a tervhez' : utolso ? 'Útvonal ide' : 'Legyen ez a rajt'}</button>${l ? wiki(l) : ''}${g ? foldtanHtml(g) : ''}${megallo ? '<div id="mrend"></div>' : ''}`);
+  $('kide').onclick = () => { kjel?.remove(); terv.ide(h); };
+  if (megallo) menetrend({geometry: {coordinates: h}, properties: {faj: e.faj}});
+}
+
+// --- Hőmérséklet a főképernyőn, időjáráslap ---
+let hoSor = 0, hoIdo;
+const hoHely = () => utolso && koveti ? utolso : map.getCenter().toArray();
+async function homero() {
+  const en = ++hoSor, [x, y] = hoHely();
+  try {
+    const w = await idojaras([Math.round(x * 10) / 10, Math.round(y * 20) / 20]);      // kb. 7 km-es rács: kevés kérés, és a pontos helyet sem adja ki
+    if (en !== hoSor) return;
+    const k = kod(w.current.weather_code);
+    $('homer').innerHTML = k.svg + fok(w.current.temperature_2m); $('homer').setAttribute('aria-label', `Időjárás: ${fok(w.current.temperature_2m)}, ${k.szoveg}`); $('homer').hidden = false;
+  } catch { if (en === hoSor) $('homer').hidden = true; }                                   // net nélkül nem mutat elavult értéket
+}
+map.on('moveend', () => { clearTimeout(hoIdo); hoIdo = setTimeout(homero, 900); });
+setInterval(() => { if (!document.hidden) homero(); }, 6e5);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) homero(); });
+addEventListener('online', homero); homero();
+$('homer').onclick = async () => {
+  const h = hoHely(), itt = utolso && koveti, most = new Date();
+  lap(`<h2>Időjárás ${itt ? 'itt' : 'a térkép közepén'}</h2><div id="idol"><p>Betöltés…</p></div>`);
+  const n = nap2(h, most), fel = `<p>Napkelte ${hm(n.kel)}, napnyugta ${hm(n.nyug)}</p>`;
+  let w; try { w = await idojaras(h); } catch { if ($('idol')) $('idol').innerHTML = fel + '<p>Az előrejelzéshez net kell.</p>'; return; }
+  if (!$('idol')) return;
+  const H = w.hourly, k0 = H.time.findIndex(t => new Date(t) > most), D = w.daily, c = kod(w.current.weather_code), eso = p => p == null ? '' : p + '%';
+  $('idol').innerHTML = `<p class="honagy">${c.svg}<b>${fok(w.current.temperature_2m)}</b> ${c.szoveg}</p><p class="al">${Math.round(w.elevation)} m magasságra számolva</p>${fel}
+    <h3>Következő órák</h3><div class="orak">${H.time.slice(k0, k0 + 18).map((t, i) => { const j = k0 + i, q = kod(H.weather_code[j]); return `<div><small>${new Date(t).getHours()} óra</small>${q.svg}<b>${fok(H.temperature_2m[j])}</b><small>${eso(H.precipitation_probability[j])}</small></div>`; }).join('')}</div>
+    <h3>Következő napok</h3>${D.time.map((t, i) => { const q = kod(D.weather_code[i]); return `<div class="sor">${q.svg}<div>${i ? new Date(t + 'T12:00').toLocaleDateString('hu-HU', {weekday: 'long'}) : 'ma'}<small>${q.szoveg}, csapadék ${eso(D.precipitation_probability_max[i]) || '–'}, széllökés ${Math.round(D.wind_gusts_10m_max[i])} km/h</small></div><span>${fok(D.temperature_2m_min[i])} / <b>${fok(D.temperature_2m_max[i])}</b></span></div>`; }).join('')}
+    <p><small>Modell-előrejelzés: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, CC BY 4.0. Viharjelzéshez nézd a <a href="https://www.met.hu/" target="_blank" rel="noopener">HungaroMet</a> oldalát.</small></p>`;
+};
 
 // --- Offline csomag ---
 const iosSafari = navigator.standalone === false;
@@ -308,7 +369,7 @@ function jelmagyarazat() {
   return `<h3>Magasság (Domborzat nézet)</h3><div class="skala" style="background:linear-gradient(90deg,${MAGASSAG.map(([m, c]) => `${c} ${(m - also) / (felso - also) * 100}%`).join()})"></div><div class="skalasz"><span>${also} m</span><span>350 m</span><span>700 m</span><span>${felso} m</span></div><p><small>Koppints egy csúcsra vagy hegységnévre: kialakulás és kőzet.</small></p>` +
     '<h3>Turistajelzések</h3>' + ['kek-sav', 'piros-kereszt', 'sarga-haromszog', 'zold-negyzet', 'kek-kor', 'piros-rom', 'zold-tanosveny', 'kek-omega', 'lila-zarandok'].map(k => { const [s, a] = k.split('-'); return sor(ik('jel-' + k), ALNEV[a][0].toUpperCase() + ALNEV[a].slice(1), a === 'sav' ? 'A vonal színe a jelzés színe' : ''); }).join('') +
     '<h3>Kerékpár</h3>' + sor(vonalka(BICAJ + '55', '', 9), 'Kijelölt útvonal') + sor(vonalka(BICAJ), 'Szilárd burkolat') + sor(vonalka(BICAJ, '8 4'), 'Murva, zúzott kő') + sor(vonalka(BICAJ, '3 4'), 'Földút, vagy ismeretlen burkolatú földút') +
-    '<p><small>A behajtási tilalom az OSM-ben hiányozhat: a helyszíni tábla az irányadó.</small></p><h3>Pontok</h3>' + Object.entries(PNEV).map(([k, v]) => sor(ik('pont-' + k), v)).join('');
+    '<p><small>A behajtási tilalom az OSM-ben hiányozhat: a helyszíni tábla az irányadó.</small></p><h3>Pontok</h3>' + Object.entries(PNEV).filter(([k]) => !['telepules', 'csucs', 'pont'].includes(k)).map(([k, v]) => sor(ik('pont-' + k), v)).join('');
 }
 $('menu').onclick = menu;
 $('csomag').onclick = menu;

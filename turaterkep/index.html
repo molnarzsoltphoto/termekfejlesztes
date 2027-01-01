@@ -24,6 +24,8 @@
   <div class="valto" role="group" aria-label="Nézet">
     <button data-mod="tura" aria-pressed="true">Túra</button><button data-mod="bicaj" aria-pressed="false">Bicaj</button><button data-mod="domborzat" aria-pressed="false">Domborzat</button>
   </div>
+  <button id="keresgomb" class="pirula ikonos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>Keresés</button>
+  <button id="homer" class="pirula ikonos" aria-label="Időjárás" hidden></button>
   <button id="csomag" class="pirula" hidden></button>
 </div>
 <div id="jobb">
@@ -33,7 +35,8 @@
   <button id="eszak" class="gomb" aria-label="Észak felülre" hidden><svg viewBox="0 0 24 24"><path d="m12 3 4.5 9h-9z" fill="#d3201f" stroke="none"/><path d="m12 21 4.5-9h-9z" fill="#777" stroke="none"/></svg></button>
   <button id="hely" class="gomb" aria-label="Saját pozíció" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.5 3L13.5 21z"/></svg></button>
 </div>
-<div id="sav" hidden><span id="kovadat" hidden></span><span id="savadat"></span><label><input type="checkbox" id="ebren"> Képernyő ébren</label></div>
+<div id="sav" hidden><span id="kovadat" hidden></span><span id="savadat"></span><label><input type="checkbox" id="ebren"> Képernyő ébren</label><button id="menek">Menekülőút</button></div>
+<section id="keres" aria-label="Keresés" hidden><div><input type="search" id="kszo" placeholder="Hely, csúcs, megálló…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button id="kzar">Mégse</button></div><div id="ktal"></div></section>
 <section id="lap" aria-live="polite" hidden><button id="bezar" aria-label="Bezárás">×</button><div id="tartalom"></div></section>
 <section id="tervlap" aria-label="Útvonaltervezés" hidden><button id="tbezar" aria-label="Bezárás">×</button><div id="tervtart"></div></section>
 <input type="file" id="gpxfajl" hidden>

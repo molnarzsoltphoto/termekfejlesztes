@@ -86,6 +86,25 @@ export class Halozat {
     }
     throw new Error('A pont közelében nincs járható út.');
   }
+  // Körtúra fordulópontja: a ponthoz közeli elágazás, lehetőleg jelzett utak találkozása
+  async csomopont([lon, lat], sugar, profNev) {
+    const prof = PROFILOK[profNev], x = lon * 1e5, y = lat * 1e5, k = kx(y), sz = sugar / 1.113, cellak = [];
+    for (let cx = Math.floor((x - sz / k) / 10000); cx <= Math.floor((x + sz / k) / 10000); cx++) for (let cy = Math.floor((y - sz) / 10000); cy <= Math.floor((y + sz) / 10000); cy++) cellak.push(this.cella(cx, cy));
+    await Promise.all(cellak);
+    const zart = new Set(), jeloltek = [], volt = new Set();
+    for (const elek of await Promise.all(cellak)) for (const e of elek) for (const q of [e.a, e.b]) {
+      if (volt.has(q)) continue; volt.add(q);
+      const a = Math.floor(q / 1e7), b = q - a * 1e7, d = dist(x, y, a, b);
+      if (d > sugar) continue;
+      const l = (this.csomo.get(q) || []).filter(e => prof.ar(e.f) !== Infinity && oszt(e.f) !== KLS.KOMP);
+      if (l.length < 2) continue;
+      const jo = l.filter(e => prof.gyalog ? jelzett(e.f) : bicajos(e.f) || oszt(e.f) === KLS.KEREKPARUT).length;
+      jeloltek.push({q, a, b, el: l[0], p: d / sugar - Math.min(3, jo) * .4});
+    }
+    jeloltek.sort((m, n) => m.p - n.p);
+    for (const j of jeloltek.slice(0, 12)) if (await this.kijut(j.el, prof, zart)) return [j.a / 1e5, j.b / 1e5];
+    return null;
+  }
   // Elszigetelt darabra (pl. lezárt udvar, csak gyalog járható sétány) ne illesszünk
   async kijut(el, prof, zart) {
     if (zart.has(el.a)) return false;
@@ -99,7 +118,7 @@ export class Halozat {
     volt.forEach(q => zart.add(q));
     return false;
   }
-  async szakasz(tol, ig, profNev, jel) {
+  async szakasz(tol, ig, profNev, jel, jart) {   // jart: már bejárt élek, ezeket a körtúra kerüli
     const prof = PROFILOK[profNev], [S, T] = [await this.illeszt(tol, prof), await this.illeszt(ig, prof)];
     const irany = (f, elore) => { const e = f >> 10 & 3; return prof.gyalog || !e || (e === 1) === elore; };
     // Részél az illesztési ponttól a két végpontig
@@ -138,7 +157,7 @@ export class Halozat {
       const v = cel.get(k);
       if (v) betesz(CEL, gk + v.ar, {honnan: k, f: T.el.f, pont: v.pont});
       for (const el of this.csomo.get(k) || []) {
-        const a = prof.ar(el.f);
+        const a = prof.ar(el.f) * (jart?.has(el) ? 4 : 1);
         if (a === Infinity) continue;
         if (el.a === k && irany(el.f, true)) betesz(el.b, gk + el.h * a, {honnan: k, f: el.f, el, elore: true});
         if (el.b === k && irany(el.f, false)) betesz(el.a, gk + el.h * a, {honnan: k, f: el.f, el, elore: false});
@@ -161,7 +180,7 @@ export class Halozat {
       }
     }
     if (vonal.length === 1) { vonal.push(vonal[0]); jelzok.push(0); }
-    return {vonal: vonal.map(([x, y]) => [x / 1e5, y / 1e5]), jelzok, eltolas: Math.max(S.d, T.d)};
+    return {elek: reszek.map(r => r.el).filter(Boolean), vonal: vonal.map(([x, y]) => [x / 1e5, y / 1e5]), jelzok, eltolas: Math.max(S.d, T.d)};
   }
 }
 class Kupac {

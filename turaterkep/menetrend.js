@@ -53,5 +53,10 @@ export class Menetrend {
     const elozo = new Map();
     return ki.filter(x => { const k = x.v + '|' + x.cel, e = elozo.get(k); if (e && e.m !== x.m && x.p - e.p <= 2) return false; elozo.set(k, x); return true; });
   }
+  // Vonalak, amelyekről aznapra nincs adat, pedig itt megállnak
+  async hianyzik(megallok, iso) {
+    const f = await this.fej();
+    return (f.hiany || []).filter(([, tol, ig, h]) => (iso < tol || iso > ig) && megallok.some(m => m.jaratok.some(j => j[2] === 'v') && h.some(([x, y]) => Math.abs(x - m.hely[0]) < .004 && Math.abs(y - m.hely[1]) < .003))).map(h => h[0]);
+  }
   async ervenyes(forrasok, iso) { const f = await this.fej(); return forrasok.map(i => f.forras[i]).map(([nev, tol, ig]) => ({nev, tol, ig, jo: iso >= tol && iso <= ig})); }
 }

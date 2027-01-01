@@ -70,6 +70,11 @@ jobs:
           curl -fsSL -A "$UA" --retry 3 -o munka/bkk.zip https://go.bkk.hu/api/static/v1/public-gtfs/budapest_gtfs.zip
           python3 turaterkep/epites/menetrend.py munka/menetrend.bin "*MÁV-csoport busz=munka/busz.zip" "BKK=munka/bkk.zip" "Vonat=turaterkep/epites/vonat.json"
           mv munka/menetrend.bin munka/ki/menetrend.bin
+      - name: Kereső
+        continue-on-error: true   # hiba esetén a korábbi keresőadat marad
+        run: |
+          python3 turaterkep/epites/kereses.py munka/hungary.osm.pbf munka/reteg/pont.geojsonl munka/ki/menetrend.bin munka/kereso.bin
+          mv munka/kereso.bin munka/ki/kereso.bin
       - name: Úthálózat az útvonaltervezőhöz
         if: env.RESZEK != 'tura'
         run: |

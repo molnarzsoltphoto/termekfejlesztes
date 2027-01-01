@@ -1,5 +1,5 @@
 """A kiértékelt vonatokból megállónkénti indulások: vonat.json"""
-import collections, json, pickle, re, sys
+import collections, json, math, pickle, re, sys
 from kiertekel import KEZD, NAPOK, VEG
 tab, v = pickle.load(open('/tmp/v.pkl', 'rb'))
 VISZ = {'ŏ':'S10','ſ':'Z30','Ş':'S12','Ɔ':'G43','ơ':'Z72','ť':'S36','ȝ':'IR85','Ȟ':'IR87','Ů':'S80','ȟ':'S74','ȍ':'Z42','Ū':'S60','ƾ':'S76','ū':'S70','Ũ':'S50','Ŧ':'S40','ƀ':'Z50','ȁ':'S225','Ÿ':'S750','Ɓ':'Z60','Š':'S21','Ų':'S220','ɝ':'S447','Ż':'S820','š':'S25','ŭ':'S72','Ƃ':'Z70','ƃ':'G10','Ź':'S780','Ŵ':'S431','ƈ':'G70','Ŭ':'S71','Ƒ':'G44','Ǽ':'S77','Ɖ':'G71','Ƈ':'G60','Ə':'G40','ű':'S210','ŧ':'S42','Ɛ':'G30','Ţ':'S30','Ɯ':'G80','ƛ':'G50','ǁ':'1','ǎ':'1A','Ű':'S150','Ŷ':'S440','ʥ':'S889'}
@@ -30,10 +30,31 @@ for sz, l in szer.items():
                 x['told'] = 1
                 for s in x['sor']: s['t'] += 1440
 nevek = {n(s['a']): re.sub(r'^[ABC] (?=[A-ZÁÉÓ])', '', re.sub(r'/.*', '', s['a'])) for x in v for s in x['sor']}
+# Azonos számot két különböző vonat is viselhet. Folytatás az a táblaoszlop, ahová a vonat reálisan odaérhet:
+# közös állomás közel egy időben, vagy legfeljebb 120 percen belül, 100 km/h-val elérhető másik állomás
+def tavol(a, b):
+    a, b = hely.get(n(a)), hely.get(n(b))
+    return math.hypot((a[0] - b[0]) * 75, (a[1] - b[1]) * 111.2) if a and b else None
+def csatlakozik(x, y):
+    for s in x['sor']:
+        for r in y['sor']:
+            d = abs(s['t'] - r['t'])
+            if d > 120: continue
+            if n(s['a']) == n(r['a']): return True
+            km = tavol(s['a'], r['a'])
+            if km is not None and km <= 150 and km <= 3 + d * 1.7: return True
+    return not any(n(s['a']) in hely for s in y['sor'])       # külföldi szakasz koordináta nélkül
+def folyt(x):
+    jelolt = {id(y): y for q in x['szam'] for y in szer[q]}; volt = {id(x): x}; sor = [x]
+    while sor:
+        akt = sor.pop()
+        for i, y in jelolt.items():
+            if i not in volt and csatlakozik(akt, y): volt[i] = y; sor.append(y)
+    return volt.values()
 KULF = 0; ki = {}; hianyzo = collections.Counter(); ossz = 0
 for x in v:
     for sz in x['szam'][:1]:
-        mind = [(s['t'], s['a'], s['n']) for y in {id(y): y for q in x['szam'] for y in szer[q]}.values() for s in y['sor']]
+        mind = [(s['t'], s['a'], s['n']) for y in folyt(x) for s in y['sor']]
     jel = next((VISZ[j] for j in x['fej'] if j in VISZ), None); nem = next((NEM[j] for j in x['fej'] if j in NEM), None)
     cimke = 'pótlóbusz' if x['bus'] else jel or ' '.join(filter(None, [nem, x['szam'][0]]))
     veg = x['veg'].replace('- ', '-'); vn = n(veg.replace('-', ''))
@@ -55,5 +76,10 @@ for (k, sz, t), e in sorted(ki.items()):
     m = 0
     for d in e['n']: m |= 1 << bit[d]
     ind.append([index[k], e['c'] + ('*' if e['b'] else ''), e['cel'], maszk.setdefault(m, len(maszk)), t])
-json.dump({'nev': 'Vonat', 'kezd': KEZD.isoformat(), 'veg': VEG.isoformat(), 'allomas': allomas, 'maszk': [f'{m:x}' for m in maszk], 'ind': ind}, open(sys.argv[1], 'w'), ensure_ascii=False, separators=(',', ':'))
+# Vonalak, amelyeknek a könyv csak egy időszakra ad táblát: a többi napon a hiányt jelezni kell
+hiany = []
+for vonal, nev, tol, ig in (('150 ', 'Budapest–Kelebia (150)', '2027-01-09', '2027-02-19'),):
+    al = sorted({index[n(s['a'])] for x in v if x['cim'].startswith(vonal) and x['napok_szukek'] for s in x['sor'] if n(s['a']) in index})
+    hiany.append([nev, tol, ig, al]); print(nev, len(al), 'állomás')
+json.dump({'hiany': hiany, 'nev': 'Vonat', 'kezd': KEZD.isoformat(), 'veg': VEG.isoformat(), 'allomas': allomas, 'maszk': [f'{m:x}' for m in maszk], 'ind': ind}, open(sys.argv[1], 'w'), ensure_ascii=False, separators=(',', ':'))
 print('OSM-állomás', osm, 'indulás', len(ind), '/', ossz, 'állomás', len(allomas), 'maszk', len(maszk), 'bizonytalan', sum(i[1].endswith('*') for i in ind)); print('koordináta nélkül', sum(hianyzo.values()), hianyzo.most_common(40))

@@ -2,10 +2,11 @@
 """Vasúti indulások a hivatalos menetrendkönyv PDF-jéből. Kimenet: vonat.json (epites/menetrend.py olvassa).
 Használat: vonat.py nyers.json allomasok.json vonat.json   (nyers.json: a PDF szavai és jelei helyükkel)"""
 import collections, datetime as dt, json, re, sys
-KEZD, VEG = dt.date(2027, 1, 9), dt.date(2027, 12, 11)
+# A könyv I. 9-től érvényes, de a 150-es vonalon kívül az év elejétől ez a rend (Zsolt közlése)
+KEZD, VEG = dt.date(2027, 1, 1), dt.date(2027, 12, 11)
 NAPOK = [KEZD + dt.timedelta(i) for i in range((VEG - KEZD).days + 1)]
 # --- Közlekedési naptár: M munkanap, P pénteki, S szombati, V vasárnapi, U ünnepnapi rend ---
-ELT = {(3,14):'U',(3,15):'V',(3,25):'P',(3,26):'S',(3,27):'U',(3,28):'U',(3,29):'V',(5,16):'U',(5,17):'V',(8,19):'P',(8,20):'S',(8,21):'U',(10,31):'U',(11,1):'V'}
+ELT = {(1,1):'S',(1,2):'U',(3,14):'U',(3,15):'V',(3,25):'P',(3,26):'S',(3,27):'U',(3,28):'U',(3,29):'V',(5,16):'U',(5,17):'V',(8,19):'P',(8,20):'S',(8,21):'U',(10,31):'U',(11,1):'V'}
 REND = {d: ELT.get((d.month, d.day), 'MMMMPSV'[d.weekday()]) for d in NAPOK}
 MIND = frozenset(NAPOK)
 r = lambda s: frozenset(d for d in NAPOK if REND[d] in s)
@@ -15,7 +16,8 @@ het = lambda i: frozenset(d for d in NAPOK if d.weekday() == i)
 NAPJEL = {'»':r('MP'),'¼':r('MPV'),'½':r('SVU'),'Ņ':r('SU'),'ª':r('MPS'),'³':r('VU'),'$':r('M'),'%':r('P'),'&':r('S'),"'":r('V'),
   '9':MIND-r('P'),':':MIND-r('S'),';':MIND-r('V'),'R':NYAR,'W':NYAR&r('P'),'X':NYAR&r('S'),'Y':NYAR&r('V'),'Z':NYAR&r('SVU'),
   '\\':TANEV&r('MP'),'a':TANEV&r('P'),'b':TANEV&r('S'),'c':TANEV&r('V'),'´':het(0),'µ':het(1),'μ':het(1),'¶':het(2),'·':het(3),'¸':het(4),'¹':het(5),'º':het(6)}
-EVVEG = set('>?@ABCDEFG')                 # XII. 24. és I. 1. közötti korlátozás: a könyv érvényességén kívül esik
+EVVEG = set('>?@ABCDEFG')                 # év végi korlátozás; ebből csak @ és D szól I. 1-jéről
+UJEV = idoszak((1,1),(1,1))
 LABJEL = '{|}~¡¢£¤¥'
 ROM = {'I':1,'II':2,'III':3,'IV':4,'V':5,'VI':6,'VII':7,'VIII':8,'IX':9,'X':10,'XI':11,'XII':12}
 DAT = r'(?:202[67]\.\s*)?(XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I)\.\s?(\d{1,2})'
@@ -213,6 +215,7 @@ def kiertekel(tablak, naplo):
             biz0 = t.get('biz', False); napok = erv
             for j in c['fej']:
                 if j in NAPJEL: napok &= NAPJEL[j]
+                elif j in '@D': napok -= UJEV
                 elif j in LABJEL:
                     if j not in lj: naplo['hiányzó lábjegyzet'] += 1; biz0 = True
                     else:
@@ -244,7 +247,7 @@ def kiertekel(tablak, naplo):
                 if 'ñ' in j: b = True
                 nev, erk = t['sor'][ri]; sor.append({'a': nev, 'erk': erk, 'p': p, 'n': n, 'b': b, 'csak_le': 'ô' in j, 'f': '©' in j})
             veg = ' '.join(x[2] for x in sorted(c.get('veg', [])))
-            ki.append({'szam': c['szam'], 'o': t['o'], 'cim': t['cim'], 'fej': c['fej'], 'veg': veg, 'sor': sor})
+            ki.append({'napok_szukek': bool(t['erv']), 'szam': c['szam'], 'o': t['o'], 'cim': t['cim'], 'fej': c['fej'], 'veg': veg, 'sor': sor})
     return ki, rossz
 
 if __name__ == '__main__':
