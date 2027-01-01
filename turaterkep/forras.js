@@ -1,7 +1,7 @@
 // Térképadat: helyi (letöltött) csomag, ennek hiányában online forrás.
 const ADAT = new URLSearchParams(location.search).get('adat') ||
   'https://raw.githubusercontent.com/molnarzsoltphoto/termekfejlesztes/turaterkep-adat/';
-export const RESZEK = {alap: 'Alaptérkép', domborzat: 'Domborzat', tura: 'Jelzések, bicajutak', leiras: 'Látnivalók leírása', graf: 'Útvonaltervező', menetrend: 'Menetrendek'};
+export const RESZEK = {alap: 'Alaptérkép', domborzat: 'Domborzat', tura: 'Jelzések, bicajutak', leiras: 'Látnivalók leírása', graf: 'Útvonaltervező', menetrend: 'Menetrendek', kereso: 'Kereső'};
 const ALAPRESZ = ['alap', 'domborzat', 'tura'];   // ezek nélkül nincs használható térkép
 
 // --- IndexedDB ---
@@ -130,7 +130,7 @@ export async function reszForras(nev) {
     if (!r) throw new Error('Ez az adat még készül.');
   }
   const d = new Darabos(nev, r, darab, h);
-  return {kulcs: d.getKey(), olvas: async (o, l) => (await d.getBytes(o, l)).data};
+  return {kulcs: d.getKey(), meret: r.meret, olvas: async (o, l) => (await d.getBytes(o, l)).data};
 }
 export const kvOlvas = k => olvas('meta', 'kv:' + k);
 export const kvMent = (k, v) => ment('meta', 'kv:' + k, v);
@@ -188,7 +188,7 @@ export async function letolt(jel, halad) {
   await navigator.storage?.persist?.().catch(() => {});
   const van = new Set(await kulcsok('darab'));
   // A túraréteg jön először: az a legkisebb és a legfontosabb
-  const sor = ['leiras', 'tura', 'graf', 'menetrend', 'domborzat', 'alap'].flatMap(n => cs.reszek[n]?.darabok || []).filter(d => !van.has(d.f));
+  const sor = ['leiras', 'tura', 'kereso', 'graf', 'menetrend', 'domborzat', 'alap'].flatMap(n => cs.reszek[n]?.darabok || []).filter(d => !van.has(d.f));
   const ossz = sor.reduce((s, d) => s + d.m, 0);
   const {quota, usage} = await navigator.storage?.estimate?.().catch(() => ({})) || {};
   if (quota && quota - usage < ossz) throw new Error(`Kevés a hely: még ${Math.ceil(ossz / 1e6)} MB kell.`);
