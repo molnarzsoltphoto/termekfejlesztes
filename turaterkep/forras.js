@@ -1,7 +1,7 @@
 // Térképadat: helyi (letöltött) csomag, ennek hiányában online forrás.
 const ADAT = new URLSearchParams(location.search).get('adat') ||
   'https://raw.githubusercontent.com/molnarzsoltphoto/termekfejlesztes/turaterkep-adat/';
-export const RESZEK = {alap: 'Alaptérkép', domborzat: 'Domborzat', tura: 'Jelzések, bicajutak', leiras: 'Látnivalók leírása', graf: 'Útvonaltervező', menetrend: 'Busz- és BKK-menetrend'};
+export const RESZEK = {alap: 'Alaptérkép', domborzat: 'Domborzat', tura: 'Jelzések, bicajutak', leiras: 'Látnivalók leírása', graf: 'Útvonaltervező', menetrend: 'Menetrendek'};
 const ALAPRESZ = ['alap', 'domborzat', 'tura'];   // ezek nélkül nincs használható térkép
 
 // --- IndexedDB ---

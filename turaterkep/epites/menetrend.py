@@ -83,7 +83,27 @@ def perc(s):
     return int(o) * 60 + int(p)
 
 
+def vonat(ut, kezd):
+    """A menetrendkönyvből készült vonat.json (epites/vonat/) ugyanarra az alakra hozva."""
+    d = json.load(open(ut, encoding="utf-8"))
+    alap, vege = dt.date.fromisoformat(d["kezd"]), dt.date.fromisoformat(d["veg"])
+    if vege < kezd:
+        raise SystemExit("HIBA: a vonatmenetrend lejárt, új menetrendkönyv kell")
+    elt, ablak = (kezd - alap).days, (1 << NAPOK) - 1
+    maszk = [(int(m, 16) >> elt if elt >= 0 else int(m, 16) << -elt) & ablak for m in d["maszk"]]
+    megallo = {i: tuple(a) for i, a in enumerate(d["allomas"])}
+    ind = defaultdict(lambda: defaultdict(set))
+    for a, cimke, cel, m, p in d["ind"]:
+        if maszk[m]:
+            ind[a][cimke, cel, "v", maszk[m]].add(p)
+    tol, ig = max(alap, kezd), min(vege, kezd + dt.timedelta(days=NAPOK - 1))
+    print(f"{ut}: {len(ind)} állomás, {tol} – {ig}", flush=True)
+    return megallo, ind, tol, ig
+
+
 def feldolgoz(ut, kezd, vegall=False):
+    if ut.endswith(".json"):
+        return vonat(ut, kezd)
     z = zipfile.ZipFile(ut)
     m, tol, ig = naptar(z, kezd)
     if not tol:

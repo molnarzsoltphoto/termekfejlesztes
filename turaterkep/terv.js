@@ -108,9 +108,9 @@ export function tervezo({map, demCsempe, uzen, hely, mod, haromd, lapZar, ebrenB
       <p id="tallapot"${e ? ' hidden' : ''}>${U.pontok.length ? 'Most koppints a célra. Több pontot is letehetsz.' : 'Koppints a térképre: az első pont a rajt.'}</p>` +
       (e ? `<div class="tszam"><div><b>${km(e.tav)}</b>táv</div><div><b>${ora(e.ido / U.tempo)}</b>menetidő</div><div><b>${e.van ? '↑ ' + Math.round(e.fel) + ' m' : '–'}</b>emelkedő</div><div><b>${e.van ? '↓ ' + Math.round(e.le) + ' m' : '–'}</b>lejtő</div></div>
       <div class="tsor"><button id="tkovet" class="fo">${kovet ? 'Követés vége' : 'Indulás'}</button><button id="trepul" class="fo vil">Végigrepülés</button></div>
-      ${!reszlet ? '' : e.van ? '<canvas id="tprof" height="84" aria-label="Magassági profil"></canvas>' : '<p><small>Itt most nincs magassági adat, ezért a menetidő sík terepre szól.</small></p>'}
+      ${e.van ? '<canvas id="tprof" aria-label="Magassági profil"></canvas>' : '<p><small>Itt most nincs magassági adat, ezért a menetidő sík terepre szól.</small></p>'}
       ${reszlet && U.jelzok ? `<p class="tmeg">${[gy ? `${sz(m.jelzett)}% jelzett turistaúton` : `${sz(m.bicajos)}% kerékpárúton vagy kijelölt útvonalon`, `szilárd ${sz(m.szilard)}%`, `murva ${sz(m.murva)}%`, `föld ${sz(m.fold)}%`, m.ismeretlen / e.tav > .02 && `ismeretlen ${sz(m.ismeretlen)}%`, m.komp && 'komppal', m.fout > 200 && `<b>főúton ${km(m.fout)}</b>`].filter(Boolean).join(' · ')}</p>` : ''}` : '') +
-      `<div class="tsor tkis">${[!U.kulso && U.pontok.length && ['tvissza', 'Visszavonás'], !U.kulso && U.pontok.length > 1 && tavolsag(U.pontok[0], U.pontok.at(-1)) > 30 && ['tkor', 'Vissza a rajthoz'], !U.kulso && !U.pontok.length && hely() && ['tinnen', 'Rajt: itt vagyok'], e && ['tresz', reszlet ? 'Kevesebb' : 'Profil, mentés, GPX…'], ...(e && !reszlet ? [] : [(U.pontok.length || U.vonal) && ['tfordit', 'Fordítva'], e && ['tment', 'Mentés'], e && ['tgpx', 'GPX küldése'], ['tbe', 'GPX megnyitása'], ['tlista', 'Mentett útvonalak'], (U.pontok.length || U.vonal) && ['ttorol', 'Törlés']])].filter(Boolean).map(([i, n]) => `<button id="${i}">${n}</button>`).join('')}</div><div id="tmentett"></div>`;
+      `<div class="tsor tkis">${[!U.kulso && U.pontok.length && ['tvissza', 'Visszavonás'], !U.kulso && U.pontok.length > 1 && tavolsag(U.pontok[0], U.pontok.at(-1)) > 30 && ['tkor', 'Vissza a rajthoz'], !U.kulso && !U.pontok.length && hely() && ['tinnen', 'Rajt: itt vagyok'], e && ['tresz', reszlet ? 'Kevesebb' : 'Több…'], ...(e && !reszlet ? [] : [(U.pontok.length || U.vonal) && ['tfordit', 'Fordítva'], e && ['tment', 'Mentés'], e && ['tgpx', 'GPX küldése'], ['tbe', 'GPX megnyitása'], ['tlista', 'Mentett útvonalak'], (U.pontok.length || U.vonal) && ['ttorol', 'Törlés']])].filter(Boolean).map(([i, n]) => `<button id="${i}">${n}</button>`).join('')}</div><div id="tmentett"></div>`;
     $('tprofil').onchange = v => { U.profil = v.target.value; szamol(); };
     $('ttempo').onchange = v => { U.tempo = +v.target.value; panel(); ment(); };
     const g = {
@@ -131,15 +131,15 @@ export function tervezo({map, demCsempe, uzen, hely, mod, haromd, lapZar, ebrenB
   function profilRajz() {
     const v = $('tprof');
     if (!v || !U.e) return;
-    const A = devicePixelRatio || 1, sz = v.clientWidth, ma = 84, mi = U.e.minta, c = v.getContext('2d');
+    const A = devicePixelRatio || 1, sz = v.clientWidth, ma = v.clientHeight, mi = U.e.minta, c = v.getContext('2d');
     v.width = sz * A; v.height = ma * A; c.scale(A, A);
     let also = Infinity, felso = -Infinity; for (const p of mi) { also = Math.min(also, p.m); felso = Math.max(felso, p.m); }
-    const t = Math.max(60, felso - also), X = s => s / U.e.tav * sz, Y = m => 68 - (m - also) / t * 54;
+    const t = Math.max(60, felso - also), X = s => s / U.e.tav * sz, Y = m => ma - 16 - (m - also) / t * (ma - 30);
     const ut = () => { c.beginPath(); mi.forEach((p, i) => i ? c.lineTo(X(p.s), Y(p.m)) : c.moveTo(X(p.s), Y(p.m))); };
-    ut(); c.lineTo(sz, 70); c.lineTo(0, 70); c.fillStyle = '#c9d8b4'; c.fill(); ut(); c.strokeStyle = '#24452f'; c.lineWidth = 2; c.stroke();
-    if (kovTav != null) { c.fillStyle = '#1a73e8'; c.fillRect(X(kovTav) - 1, 8, 2, 62); }
+    ut(); c.lineTo(sz, ma - 14); c.lineTo(0, ma - 14); c.fillStyle = '#c9d8b4'; c.fill(); ut(); c.strokeStyle = '#24452f'; c.lineWidth = 2; c.stroke();
+    if (kovTav != null) { c.fillStyle = '#1a73e8'; c.fillRect(X(kovTav) - 1, 8, 2, ma - 22); }
     c.fillStyle = '#5a5446'; c.font = '12px -apple-system,system-ui,sans-serif';
-    c.fillText(Math.round(felso) + ' m', 4, 12); c.fillText(Math.round(also) + ' m', 4, 66); c.textAlign = 'right'; c.fillText(km(U.e.tav), sz - 2, 82); c.textAlign = 'left'; c.fillText('0', 0, 82);
+    c.fillText(Math.round(felso) + ' m', 4, 12); c.fillText(Math.round(also) + ' m', 4, ma - 18); c.textAlign = 'right'; c.fillText(km(U.e.tav), sz - 2, ma - 2); c.textAlign = 'left'; c.fillText('0', 0, ma - 2);
     const mutat = ev => {
       const s = Math.max(0, Math.min(1, (ev.clientX - v.getBoundingClientRect().left) / sz)) * (mi.length - 1), p = mi[Math.round(s)];
       if (!mutato) { const el = document.createElement('div'); el.className = 'tmut'; mutato = new Marker({element: el}).setLngLat(p.h).addTo(map); }
