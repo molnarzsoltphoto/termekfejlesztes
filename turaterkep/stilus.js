@@ -29,6 +29,7 @@ export function stilus(szintvonalUrl) {
       arnyek: {type: 'raster-dem', tiles: ['tt://domborzat/{z}/{x}/{y}'], tileSize: 512, maxzoom: 12, encoding: 'terrarium',
         attribution: '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a>, Copernicus'},
       dem: {type: 'raster-dem', tiles: ['tt://domborzat/{z}/{x}/{y}'], tileSize: 512, maxzoom: 12, encoding: 'terrarium'},
+      utv: {type: 'geojson', data: {type: 'FeatureCollection', features: []}},
       latni: {type: 'geojson', data: {type: 'FeatureCollection', features: []}},
       tajak: {type: 'geojson', data: {type: 'FeatureCollection', features: TAJAK.map(t => ({type: 'Feature', properties: {nev: t.t}, geometry: {type: 'Point', coordinates: t.f}}))}},
       szint: {type: 'vector', tiles: [szintvonalUrl], maxzoom: 15}
@@ -73,6 +74,8 @@ export function stilus(szintvonalUrl) {
             : b === 'murva' ? g('burk', 'murva') : ['any', g('burk', 'fold'), ['all', ['!', ['has', 'burk']], g('faj', 'foldut')]]],
         paint: {'line-color': BICAJ, 'line-width': z(9, .8, 14, 2, 17, 4), 'line-opacity': ['match', ['get', 'faj'], 'kerekparut', 1, .6], ...(d ? {'line-dasharray': d} : {})}})),
 
+      {id: 'utv-szel', type: 'line', source: 'utv', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#0b5c6f', 'line-width': z(8, 7, 13, 15, 17, 24)}},
+      {id: 'utv', type: 'line', source: 'utv', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#35d0ee', 'line-width': z(8, 4.5, 13, 12, 17, 20)}},
       {id: 't-alatt', type: 'line', source: 'tura', 'source-layer': 'tura', layout: {'line-cap': 'butt', 'line-join': 'round'},
         paint: {'line-color': '#ffffff', 'line-width': z(8, 2, 13, 5, 17, 8), 'line-offset': z(8, savban(1.2), 13, savban(3.2), 17, savban(5)), 'line-opacity': .75}},
       {id: 't-vonal', type: 'line', source: 'tura', 'source-layer': 'tura', layout: {'line-cap': 'butt', 'line-join': 'round'},
