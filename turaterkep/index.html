@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Túratérkép</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Túratérkép">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#24452f">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+<script defer src="lib/pmtiles.js"></script>
+<script defer src="lib/maplibre-contour.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div id="terkep"></div>
+<div id="fent">
+  <div class="valto" role="group" aria-label="Nézet">
+    <button data-mod="tura" aria-pressed="true">Túra</button><button data-mod="bicaj" aria-pressed="false">Bicaj</button>
+  </div>
+  <button id="csomag" class="pirula" hidden></button>
+</div>
+<div id="jobb">
+  <button id="menu" class="gomb" aria-label="Jelmagyarázat és offline térkép"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 8.2 12 13.4l9.5-5.2zM4 12.2l8 4.4 8-4.4M4 16.2l8 4.4 8-4.4"/></svg></button>
+  <button id="haromd" class="gomb szoveg" aria-pressed="false">3D</button>
+  <button id="eszak" class="gomb" aria-label="Észak felülre" hidden><svg viewBox="0 0 24 24"><path d="m12 3 4.5 9h-9z" fill="#d3201f" stroke="none"/><path d="m12 21 4.5-9h-9z" fill="#777" stroke="none"/></svg></button>
+  <button id="hely" class="gomb" aria-label="Saját pozíció" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.5 3L13.5 21z"/></svg></button>
+</div>
+<div id="sav" hidden><span id="savadat"></span><label><input type="checkbox" id="ebren"> Képernyő ébren</label></div>
+<section id="lap" aria-live="polite" hidden><button id="bezar" aria-label="Bezárás">×</button><div id="tartalom"></div></section>
+<div id="uzenet" role="status" hidden></div>
+</body>
+</html>

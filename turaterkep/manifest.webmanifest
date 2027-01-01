@@ -1,0 +1,2 @@
+{"name":"Túratérkép","short_name":"Túratérkép","lang":"hu","start_url":"./","scope":"./","display":"standalone","background_color":"#f6f2e7","theme_color":"#24452f",
+"icons":[{"src":"ikon-192.png","sizes":"192x192","type":"image/png"},{"src":"ikon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
