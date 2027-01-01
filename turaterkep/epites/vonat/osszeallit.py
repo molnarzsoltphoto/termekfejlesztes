@@ -55,5 +55,10 @@ for (k, sz, t), e in sorted(ki.items()):
     m = 0
     for d in e['n']: m |= 1 << bit[d]
     ind.append([index[k], e['c'] + ('*' if e['b'] else ''), e['cel'], maszk.setdefault(m, len(maszk)), t])
-json.dump({'nev': 'Vonat', 'kezd': KEZD.isoformat(), 'veg': VEG.isoformat(), 'allomas': allomas, 'maszk': [f'{m:x}' for m in maszk], 'ind': ind}, open(sys.argv[1], 'w'), ensure_ascii=False, separators=(',', ':'))
+# Vonalak, amelyeknek a könyv csak egy időszakra ad táblát: a többi napon a hiányt jelezni kell
+hiany = []
+for vonal, nev, tol, ig in (('150 ', 'Budapest–Kelebia (150)', '2027-01-09', '2027-02-19'),):
+    al = sorted({index[n(s['a'])] for x in v if x['cim'].startswith(vonal) and x['napok_szukek'] for s in x['sor'] if n(s['a']) in index})
+    hiany.append([nev, tol, ig, al]); print(nev, len(al), 'állomás')
+json.dump({'hiany': hiany, 'nev': 'Vonat', 'kezd': KEZD.isoformat(), 'veg': VEG.isoformat(), 'allomas': allomas, 'maszk': [f'{m:x}' for m in maszk], 'ind': ind}, open(sys.argv[1], 'w'), ensure_ascii=False, separators=(',', ':'))
 print('OSM-állomás', osm, 'indulás', len(ind), '/', ossz, 'állomás', len(allomas), 'maszk', len(maszk), 'bizonytalan', sum(i[1].endswith('*') for i in ind)); print('koordináta nélkül', sum(hianyzo.values()), hianyzo.most_common(40))

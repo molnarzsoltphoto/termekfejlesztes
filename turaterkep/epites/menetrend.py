@@ -83,6 +83,9 @@ def perc(s):
     return int(o) * 60 + int(p)
 
 
+HIANY = []   # [vonal, adat tól, ig, [[lon, lat], …]]: ezen az időszakon kívül a vonalról nincs adat
+
+
 def vonat(ut, kezd):
     """A menetrendkönyvből készült vonat.json (epites/vonat/) ugyanarra az alakra hozva."""
     d = json.load(open(ut, encoding="utf-8"))
@@ -98,6 +101,7 @@ def vonat(ut, kezd):
             ind[a][cimke, cel, "v", maszk[m]].add(p)
     tol, ig = max(alap, kezd), min(vege, kezd + dt.timedelta(days=NAPOK - 1))
     print(f"{ut}: {len(ind)} állomás, {tol} – {ig}", flush=True)
+    HIANY.extend([nev, a, b, [megallo[i][1:] for i in al]] for nev, a, b, al in d.get("hiany", []))
     return megallo, ind, tol, ig
 
 
@@ -156,7 +160,7 @@ def main(ki, *forrasok):
         g = gzip.compress(json.dumps(sorted(l), ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0)
         index[f"{cx}_{cy}"] = [len(torzs), len(g)]
         torzs += g
-    h = json.dumps({"kezd": kezd.isoformat(), "napok": NAPOK, "maszk": [f"{m:x}" for m in maszkok], "forras": fej, "cella": index}, ensure_ascii=False, separators=(",", ":")).encode()
+    h = json.dumps({"kezd": kezd.isoformat(), "napok": NAPOK, "maszk": [f"{m:x}" for m in maszkok], "forras": fej, "hiany": HIANY, "cella": index}, ensure_ascii=False, separators=(",", ":")).encode()
     with open(ki, "wb") as o:
         o.write(struct.pack("<I", len(h)) + h + torzs)
     print("maszk:", len(maszkok), "cella:", len(index), "méret:", round((len(h) + len(torzs)) / 1e6, 1), "MB")
