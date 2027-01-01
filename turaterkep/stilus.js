@@ -1,6 +1,8 @@
+import {TAJAK} from './hegyek.js';
 // A térkép rajza. Az alaptérkép OpenMapTiles-sémájú.
 export const SZINEK = {kek: '#1560c4', piros: '#d3201f', sarga: '#f0b400', zold: '#16873a', lila: '#7a3fa3',
   fekete: '#222222', narancs: '#e8731a', barna: '#7b4a22', feher: '#9a9a9a'};
+export const MAGASSAG = [[70, '#7fb27a'], [120, '#a9cb8c'], [180, '#d5dfa0'], [250, '#f2e6a6'], [350, '#ecc97f'], [500, '#d9a05f'], [700, '#b87547'], [900, '#8f5137'], [1050, '#f3ece6']];
 export const BICAJ = '#b5127f';
 const g = (k, v) => ['==', ['get', k], v];
 const benne = (k, ...v) => ['in', ['get', k], ['literal', v]];
@@ -27,6 +29,8 @@ export function stilus(szintvonalUrl) {
       arnyek: {type: 'raster-dem', tiles: ['tt://domborzat/{z}/{x}/{y}'], tileSize: 512, maxzoom: 12, encoding: 'terrarium',
         attribution: '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a>, Copernicus'},
       dem: {type: 'raster-dem', tiles: ['tt://domborzat/{z}/{x}/{y}'], tileSize: 512, maxzoom: 12, encoding: 'terrarium'},
+      latni: {type: 'geojson', data: {type: 'FeatureCollection', features: []}},
+      tajak: {type: 'geojson', data: {type: 'FeatureCollection', features: TAJAK.map(t => ({type: 'Feature', properties: {nev: t.t}, geometry: {type: 'Point', coordinates: t.f}}))}},
       szint: {type: 'vector', tiles: [szintvonalUrl], maxzoom: 15}
     },
     sky: {'sky-color': '#9cc4e4', 'horizon-color': '#eef3f2', 'fog-color': '#e8ece4', 'sky-horizon-blend': .6, 'horizon-fog-blend': .6, 'fog-ground-blend': .85},
@@ -37,6 +41,8 @@ export function stilus(szintvonalUrl) {
       K('lakott', 'landuse', benne('class', 'residential', 'commercial', 'industrial', 'retail', 'suburb', 'quarter', 'neighbourhood'), '#eae2d6', {'fill-opacity': .8}),
       K('erdo', 'landcover', g('class', 'wood'), '#c5dba6', {'fill-antialias': false}),
       K('lap', 'landcover', g('class', 'wetland'), '#cfe0d2', {'fill-opacity': .7}),
+      {id: 'magassag', type: 'color-relief', source: 'arnyek', layout: {visibility: 'none'},
+        paint: {'color-relief-opacity': .9, 'color-relief-color': ['interpolate', ['linear'], ['elevation'], ...MAGASSAG.flat()]}},
       {id: 'domb', type: 'hillshade', source: 'arnyek', paint: {'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 7, .35, 12, .55, 16, .35],
         'hillshade-shadow-color': '#4f5a3f', 'hillshade-highlight-color': '#fffef2', 'hillshade-accent-color': '#6d7a55'}},
       V('park', 'park', {minzoom: 8, paint: {'line-color': '#3f8f4f', 'line-width': 1.5, 'line-opacity': .45, 'line-dasharray': [6, 3]}}),
@@ -87,8 +93,13 @@ export function stilus(szintvonalUrl) {
         layout: {'symbol-placement': 'line', 'symbol-spacing': 190, 'icon-image': ['concat', 'jel-', ['get', 'szin'], '-', ['get', 'alak']],
           'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport', 'icon-size': z(12, .75, 16, 1.1),
           'icon-offset': ['match', ['-', ['*', 2, ['get', 'i']], ['-', ['get', 'n'], 1]], ...[-4, -3, -2, -1, 0, 1, 2, 3].flatMap(i => [i, ['literal', [i * 10, 0]]]), ['literal', [40, 0]]]}},
+      {id: 'latni', type: 'symbol', source: 'latni', minzoom: 10, filter: ['any', ['>=', ['zoom'], 13], ['!', benne('faj', 'templom', 'muzeum', 'emlek', 'barlang', 'to')]], layout: {'icon-overlap': ['step', ['zoom'], 'never', 13.5, 'always'], 'icon-image': ['concat', 'pont-', ['get', 'faj']], 'icon-size': z(11, .75, 16, 1.05),
+        'text-field': ['step', ['zoom'], '', 12.5, ['get', 'nev']], 'text-font': F, 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8, 'symbol-sort-key': ['get', 's']},
+        paint: {'text-color': '#4a2b5c', ...halo}},
       T('csucs', 'mountain_peak', {minzoom: 10, filter: ['has', 'name'], layout: {'icon-image': 'pont-csucs', 'text-field': ['concat', ['get', 'name'], ['case', ['has', 'ele'], ['concat', '\n', ['to-string', ['get', 'ele']], ' m'], '']], 'text-font': F, 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, .6], 'symbol-sort-key': ['get', 'rank']}, paint: {'text-color': '#5a3a1a', ...halo}}),
       T('falu', 'place', {minzoom: 9, filter: benne('class', 'village', 'hamlet', 'suburb', 'isolated_dwelling'), layout: {'text-field': ['get', 'name'], 'text-font': F, 'text-size': z(9, 11, 15, 16), 'symbol-sort-key': ['coalesce', ['get', 'rank'], 20]}, paint: {'text-color': '#3b362d', ...halo}}),
+      {id: 'tajnev', type: 'symbol', source: 'tajak', minzoom: 7.5, maxzoom: 12, layout: {'text-field': ['get', 'nev'], 'text-transform': 'uppercase', 'text-letter-spacing': .18, 'text-font': FB, 'text-size': z(7.5, 10, 12, 16), 'text-max-width': 9, 'text-padding': 8},
+        paint: {'text-color': '#6b4423', 'text-halo-color': '#fffdf6', 'text-halo-width': 2}},
       T('varos', 'place', {filter: benne('class', 'city', 'town'), layout: {'text-field': ['get', 'name'], 'text-font': FB, 'text-size': z(6, 12, 13, 20), 'symbol-sort-key': ['coalesce', ['get', 'rank'], 20]}, paint: {'text-color': '#25221c', ...halo}})
     ]
   };
@@ -96,14 +107,17 @@ export function stilus(szintvonalUrl) {
 
 // Túra nézet: a jelzések elöl, a bicajlehetőség halványabb. Bicaj nézetben fordítva.
 export function nezet(map, mod) {
-  const b = mod === 'bicaj';
-  map.setPaintProperty('t-vonal', 'line-opacity', b ? .45 : 1);
+  const b = mod === 'bicaj', d = mod === 'domborzat';
+  map.setLayoutProperty('magassag', 'visibility', d ? 'visible' : 'none');
+  for (const id of ['mezo', 'homok', 'lakott', 'erdo', 'lap']) map.setLayoutProperty(id, 'visibility', d ? 'none' : 'visible');
+  map.setPaintProperty('domb', 'hillshade-exaggeration', d ? ['interpolate', ['linear'], ['zoom'], 7, .55, 12, .8, 16, .55] : ['interpolate', ['linear'], ['zoom'], 7, .35, 12, .55, 16, .35]);
+  map.setPaintProperty('t-vonal', 'line-opacity', b ? .45 : d ? .7 : 1);
   map.setPaintProperty('t-alatt', 'line-opacity', b ? .3 : .75);
   map.setLayoutProperty('t-jel', 'visibility', b ? 'none' : 'visible');
   map.setLayoutProperty('pont-szerviz', 'visibility', b ? 'visible' : 'none');
-  map.setPaintProperty('b-utvonal', 'line-opacity', b ? .55 : .28);
+  map.setPaintProperty('b-utvonal', 'line-opacity', b ? .55 : d ? .12 : .28);
   for (const k of ['szilard', 'murva', 'fold']) {
-    map.setPaintProperty('b-ut-' + k, 'line-opacity', b ? 1 : ['match', ['get', 'faj'], 'kerekparut', .9, .5]);
+    map.setPaintProperty('b-ut-' + k, 'line-opacity', b ? 1 : d ? .25 : ['match', ['get', 'faj'], 'kerekparut', .9, .5]);
     map.setPaintProperty('b-ut-' + k, 'line-width', b ? z(9, 1.2, 14, 3.2, 17, 6) : z(9, .8, 14, 2, 17, 4));
   }
 }
@@ -124,6 +138,13 @@ function jelRajz(c, szin, alak) {
   }[alak] || (() => r(3, 7, 14, 6)))();
 }
 const PONTOK = {
+  templom: ['#6a4a86', c => { c.rect(9, 2, 2, 7); c.rect(7, 4, 6, 2); c.moveTo(4, 17); c.lineTo(4, 12); c.lineTo(10, 7.5); c.lineTo(16, 12); c.lineTo(16, 17); }],
+  kastely: ['#6a4a86', c => { c.moveTo(3, 9); c.lineTo(10, 4); c.lineTo(17, 9); c.closePath(); c.rect(4, 10, 2.5, 6); c.rect(8.7, 10, 2.5, 6); c.rect(13.5, 10, 2.5, 6); }],
+  muzeum: ['#6a4a86', c => { c.moveTo(4, 16); c.lineTo(4, 5); c.lineTo(7, 5); c.lineTo(10, 10); c.lineTo(13, 5); c.lineTo(16, 5); c.lineTo(16, 16); c.lineTo(13.5, 16); c.lineTo(13.5, 9.5); c.lineTo(10, 14.5); c.lineTo(6.5, 9.5); c.lineTo(6.5, 16); }],
+  emlek: ['#6a4a86', c => { c.moveTo(10, 3); c.lineTo(12, 8); c.lineTo(17, 8.3); c.lineTo(13, 11.5); c.lineTo(14.5, 17); c.lineTo(10, 13.8); c.lineTo(5.5, 17); c.lineTo(7, 11.5); c.lineTo(3, 8.3); c.lineTo(8, 8); }],
+  termeszet: ['#2f7d3b', c => { c.moveTo(4, 16); c.bezierCurveTo(3, 7, 9, 4, 16, 4); c.bezierCurveTo(16, 11, 13, 16, 4, 16); }],
+  vizeses: ['#1b74c5', c => { c.rect(4, 4, 3, 9); c.rect(8.5, 4, 3, 11); c.rect(13, 4, 3, 9); }],
+  to: ['#4a9bd8', c => { c.ellipse(10, 10.5, 7, 4, 0, 0, 7); }],
   forras: ['#1b74c5', c => { c.moveTo(10, 4); c.bezierCurveTo(16, 11, 14, 16, 10, 16); c.bezierCurveTo(6, 16, 4, 11, 10, 4); }],
   ivoviz: ['#4a9bd8', c => { c.moveTo(6, 5); c.lineTo(14, 5); c.lineTo(13, 15); c.lineTo(7, 15); }],
   kilato: ['#8a4b12', c => { c.rect(6, 4, 8, 4); c.moveTo(8, 8); c.lineTo(12, 8); c.lineTo(14, 16); c.lineTo(6, 16); }],

@@ -7,7 +7,7 @@ button:focus-visible{outline:3px solid #1560c4;outline-offset:2px}
 #fent{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:calc(env(safe-area-inset-left) + 12px);display:flex;gap:8px;flex-wrap:wrap;align-items:center;right:76px;pointer-events:none}
 #fent>*{pointer-events:auto}
 .valto{display:flex;background:var(--papir);border-radius:12px;padding:3px;box-shadow:0 1px 6px #0004}
-.valto button{min-height:42px;padding:0 18px;border-radius:9px;font-weight:600}
+.valto button{min-height:42px;padding:0 13px;border-radius:9px;font-weight:600}
 .valto [aria-pressed=true]{background:var(--sotet);color:#fff}.valto [data-mod=bicaj][aria-pressed=true]{background:var(--bicaj)}
 .pirula{min-height:44px;padding:0 14px;border-radius:12px;background:var(--papir);box-shadow:0 1px 6px #0004;font-size:14px;font-weight:600}
 #jobb{position:fixed;right:calc(env(safe-area-inset-right) + 12px);top:calc(env(safe-area-inset-top) + 10px);display:flex;flex-direction:column;gap:10px}
@@ -22,6 +22,7 @@ button:focus-visible{outline:3px solid #1560c4;outline-offset:2px}
 #lap h2{font-size:18px;margin:0 0 10px}#lap h3{font-size:14px;margin:20px 0 6px;color:var(--halk)}#lap p{margin:6px 0}
 .sor{display:flex;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--vonal)}.sor:first-of-type{border-top:0}
 .sor canvas{width:26px;height:26px;flex:none}.sor svg{width:40px;flex:none}.sor small{display:block;color:var(--halk)}.sor>:last-child:not(div){margin-left:auto}
+.leiras{font-size:16px;line-height:1.5}.leiras+.sor{margin-top:8px}.al{color:var(--halk);margin:-6px 0 8px}.skala{height:14px;border-radius:7px}.skalasz{display:flex;justify-content:space-between;font-size:13px;color:var(--halk)}#lap a{color:#1560c4}
 .fo{width:100%;min-height:50px;border-radius:12px;background:var(--sotet);color:#fff;font-weight:600;margin-top:12px}.fo:disabled{opacity:.5}
 .mas{min-height:44px;padding:0;color:#a3261c;margin-top:8px}
 progress{width:100%;height:10px;accent-color:var(--sotet)}
@@ -29,3 +30,4 @@ progress{width:100%;height:10px;accent-color:var(--sotet)}
 .en{width:22px;height:22px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 6px #0007;position:relative}
 .en.irany::before{content:"";position:absolute;left:50%;top:-17px;margin-left:-9px;border:9px solid transparent;border-top:0;border-bottom:14px solid #1a73e8}
 .maplibregl-ctrl-bottom-right{bottom:env(safe-area-inset-bottom);font-size:11px}
+#lap hr{border:0;border-top:2px solid var(--vonal);margin:18px 0}
